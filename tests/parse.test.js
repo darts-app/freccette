@@ -182,6 +182,18 @@
   T.eq(P('010'), 'ok:0 1 0', '«010» = 0 1 0 (lo zero davanti non si perde)');
   T.eq(P('01'), 'partial:0 1', '«01» = 0 1');
   T.eq(H(['doppio 13'], { 'doppio 1': 500 }), 'partial:D13', '«doppio 13» è un tiro solo');
+  // 0.6.4 (2026-11-27): «cinque, zero» Safari lo scrive «50» = era centro. Ora 50 in cifre = 5 e fuori, centro = «bull»
+  T.eq(P('50'), 'partial:5 0', '«50» in cifre = 5 e fuori');
+  T.eq(P('20 50'), 'ok:20 5 0', '«20 50» = 20 5 0');
+  T.eq(P('2050'), 'ok:20 5 0', '«2050» = 20 5 0');
+  T.eq(P('cinquanta'), 'partial:Bull', '«cinquanta» a parole resta centro');
+  T.eq(P('bull'), 'partial:Bull', '«bull» = centro');
+  T.eq(P('20 20 fuori'), 'ok:20 20 0', '«fuori» non si attacca');
+  // Safari scrive prima «1 0» staccato e poi unisce in «10»: se lo staccato è rimasto fermo, sono due tiri
+  T.eq(H(['10'], { '1 0': 300, '10': 100 }), 'partial:1 0', 'provvisorio «1 0» fermo poi «10» = 1 e 0');
+  T.eq(H(['20 20'], { '20 2 0': 300, '20 20': 50 }), 'ok:20 2 0', 'provvisorio «20 2 0» fermo poi «20 20» = 20 2 0');
+  T.eq(H(['20 20'], { '20 2 0': 80, '20 20': 50 }), 'partial:20 20', 'staccato solo 80 ms = 20 20');
+  T.eq(H(['13'], { '1 3': 400, '13': 50 }, ctx(2)), 'partial:13', '«1 3» staccato non divide il 13 (solo 10 e 20)');
   T.eq(P('111', ctx(2)), 'ambiguous:1 11|11 1', 'mancano 2 tiri: «111» chiede');
   T.eq(P(['111', '1 1 1']), 'ok:1 1 1', '«111 | 1 1 1»');
 })();

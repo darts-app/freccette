@@ -20,7 +20,8 @@
   const okNum = (v) => (v >= 1 && v <= 20) || v === 25 || v === 50;
 
   // cifre attaccate («666», «14912», «2000»): tutti i modi di dividerle in k numeri validi (anche «0» = fuori)
-  const okPart = (a) => a === '0' || (a[0] !== '0' && okNum(+a));
+  // «50» in cifre è «cinque, zero» attaccato da Safari: il centro si dice «bull» o «centro» (0.6.4)
+  const okPart = (a) => a === '0' || (a !== '50' && a[0] !== '0' && okNum(+a));
   function splits(x, k) {
     if (k === 1) return okPart(x) ? [[+x]] : [];
     const out = [];
@@ -52,6 +53,7 @@
       if (/^0\d+$/.test(x)) {                              // «010», «01»: lo zero davanti è un tiro fuori, non si perde
         out.push(x.length <= 3 ? { t: 'g', op: [{ v: x.split('').map(Number), p: 0 }], raw: x } : { t: 'bad' }); continue;
       }
+      if (x === '50') { out.push({ t: 'g', op: [{ v: [5, 0], p: 0 }], raw: x }); continue; }   // «50» in cifre = 5 e fuori
       if (v === 0 || okNum(v)) {
         const tk = { t: 'n', v: v, word: x in NUM };
         out.push(tk); continue;
@@ -131,13 +133,16 @@
   const toText = (tk) => tk.map((x) => x.t === 'n' ? String(x.v) : x.t === 'g' ? x.raw : x.t === 'm' ? MTXT[x.v] : x.t === 'bull' ? 'bull' : x.t === 'miss' ? 'fuori' : '').join(' ');
   function resplit(alts, more) {
     if (!alts.length || !more || !more.hold) return alts;
-    const tk = tokens(alts[0]), held = {};
-    Object.keys(more.hold).forEach((t) => { if (more.hold[t] >= HOLD_MS) held[sigOf(tokens(t))] = 1; });
+    const tk = tokens(alts[0]), held = {}, heldSplit = {};
+    Object.keys(more.hold).forEach((t) => { if (more.hold[t] >= HOLD_MS) { held[sigOf(tokens(t))] = 1; heldSplit[toText(tokens(t))] = 1; } });
     for (let i = 0; i < tk.length; i++) {
       const sp = tk[i].t === 'n' && MERGED[tk[i].v];
       if (!sp || (i > 0 && tk[i - 1].t === 'm')) continue;       // «doppio 13» è un tiro solo
-      if (!held[sigOf(tk.slice(0, i).concat({ t: 'n', v: sp[0] }))]) continue;
       const nt = tk.slice(0, i).concat({ t: 'n', v: sp[0] }, { t: 'n', v: sp[1] }, tk.slice(i + 1));
+      // diviso se il primo pezzo («1») è rimasto fermo da solo; per 10 e 20 anche se Safari ha già scritto «1 0» staccato
+      const pre = held[sigOf(tk.slice(0, i).concat({ t: 'n', v: sp[0] }))];
+      const zero = sp[1] === 0 && heldSplit[toText(nt.slice(0, i + 2))];
+      if (!pre && !zero) continue;
       return [toText(nt)].concat(alts);
     }
     return alts;
