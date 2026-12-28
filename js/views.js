@@ -239,18 +239,51 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, () => A.sheet('<b class="stitle">Registro voce</b><textarea rows="10" style="width:100%">' + t.replace(/</g, '&lt;') + '</textarea>'));
     else A.sheet('<b class="stitle">Registro voce</b><textarea rows="10" style="width:100%">' + t.replace(/</g, '&lt;') + '</textarea>');
   };
+  // statistiche di una partita (fine partita e storico): una riga per voce, una colonna per giocatore; in chiaro il migliore
+  D.matchScore = score;
+  D.matchStats = function (m) {
+    const f = D.stats.forMatch(m), P = m.cfg.players, dbl = m.cfg.out === 'double';
+    if (!f.legs.length) return '';
+    const val = (x) => (x ? num(x) : '–');
+    // vals: numeri da confrontare (null = niente da confrontare); low = vince il più basso
+    const cells = (vals, txt, win, low) => {
+      const ok = vals.filter((x) => x !== null), top = low ? Math.min.apply(null, ok) : Math.max.apply(null, ok);
+      const hi = (x) => x !== null && x === top && (ok.some((y) => y !== top) || (ok.length === 1 && P.length > 1));
+      return vals.map((x, i) => `<td class="num ${hi(x) ? 'hi' : ''}">${txt[i]}${win === i ? '<i class="w"></i>' : ''}</td>`).join('');
+    };
+    const row = (label, cmp, txt, low, cls) => `<tr class="${cls || ''}"><th>${label}</th>${cells(f.players.map(cmp || (() => null)), f.players.map(txt), -1, low)}</tr>`;
+    const avgRow = (label, x, cls) => `<tr class="${cls || ''}"><th>${label}</th>${cells(x.avgs, x.avgs.map((v) => (v === null ? '–' : num(v))), x.winner)}</tr>`;
+    // con 3–4 giocatori le colonne sono strette: «Bot Bravo» diventa «Bravo»
+    const head = `<tr class="hd"><th></th>${P.map((p) => `<th>${esc(p.bot && P.length > 2 ? p.name.replace(/^Bot /, '') : p.name)}</th>`).join('')}</tr>`;
+    const group = (label, rows, cap) => `<section class="group"><div class="ghead"><span class="t-label">${label}</span>${cap || ''}</div><div class="list"><table class="cmp n${P.length}">${head}${rows}</table></div></section>`;
+    const some = (k) => (s) => s[k] || null;
+    const count = (label, k) => row(label, (s) => s[k], (s) => s[k] || '–');
+    const won = '<span class="cap"><i class="w"></i>vinto</span>';
+    const parts = f.sets.length ? f.sets.map((x) => avgRow('Set ' + (x.set + 1), x, 'setr') + x.legs.map((l) => avgRow('Leg ' + (l.leg + 1), l, 'legr')).join('')).join('')
+      : f.legs.map((l) => avgRow('Leg ' + (l.leg + 1), l)).join('');
+    return group('Media', row('Totale', (s) => (s.darts ? s.avg : null), (s) => (s.darts ? num(s.avg) : '–'), false, 'big') +
+        row('Prime 9 freccette', (s) => (s.f9d ? s.f9 : null), (s) => (s.f9d ? num(s.f9) : '–'))) +
+      group(f.sets.length ? 'Media per set e leg' : 'Media per leg', parts, won) +
+      group(dbl ? 'Doppi e chiusure' : 'Chiusure', (dbl ? row('Doppi', (s) => (s.dblTry ? s.dblHit / s.dblTry : null), (s) => (s.dblTry ? `${s.dblPct}%<small>${s.dblHit} su ${s.dblTry}</small>` : '–')) : '') +
+        row('Chiusura più alta', some('hiOut'), (s) => val(s.hiOut)) + row('Leg vinte', (s) => s.legsWon, (s) => s.legsWon) +
+        row('Leg più corta', some('bestLeg'), (s) => (s.bestLeg ? s.bestLeg + '<small>freccette</small>' : '–'), true)) +
+      group('Punteggi dei turni', row('Turno migliore', (s) => s.top, (s) => val(s.top)) + count('60–99', 't60') + count('100–139', 't100') + count('140–179', 't140') + count('180', 't180') +
+        row('Sballi', null, (s) => s.busts || '–') + row('Freccette tirate', null, (s) => s.darts));
+  };
   acts.det = (el) => A.go('dettaglio', el.dataset.id);
   D.views.dettaglio = function () {
     const m = A.data.matches.find((x) => x.id === A.sel);
     if (!m) { A.view = 'home'; return D.views.storico(); }
     const st = D.game.replay(m.cfg, m.turns), P = m.cfg.players.length;
     let h = top(fmt(m.created), true) + `<p class="sub">${title(m)}</p><div class="card big2">${score(m)}</div>`;
+    h += D.matchStats(m);
+    if (m.turns.length) h += '<section class="group"><div class="ghead"><span class="t-label">Turno per turno</span></div><div class="list">';
     st.legs.forEach((leg) => {
       if (!leg.turns.length) return;
       const order = []; for (let i = 0; i < P; i++) order.push((leg.starter + i) % P);
       const w = leg.winner >= 0 ? m.cfg.players[leg.winner] : null;
       const wd = w ? leg.turns.filter((t) => t.p === leg.winner).reduce((a, t) => a + t.darts.length, 0) : 0;
-      h += `<h2>${m.cfg.sets ? 'Set ' + (leg.set + 1) + ' · ' : ''}Leg ${leg.leg + 1}${w ? ` — ${esc(w.name)} in ${wd} freccette` : ' — in corso'}</h2>`;
+      h += `<details class="turns"><summary><span>${m.cfg.sets ? 'Set ' + (leg.set + 1) + ' · ' : ''}Leg ${leg.leg + 1}</span><em>${w ? `${esc(w.name)} in ${wd} freccette` : 'in corso'}</em><i>›</i></summary>`;
       h += `<table class="legt"><tr>${order.map((i) => `<th>${esc(m.cfg.players[i].name)}</th>`).join('')}</tr>`;
       for (let r = 0; r * P < leg.turns.length; r++) {
         h += '<tr>' + order.map((_, j) => {
@@ -260,8 +293,9 @@
           return `<td class="${t.win ? 'win' : ''}"><b>${pts}</b><small>${t.darts.map(B.label).join(' ')}</small></td>`;
         }).join('') + '</tr>';
       }
-      h += '</table>';
+      h += '</table></details>';
     });
+    if (m.turns.length) h += '</div></section>';
     h += `<div class="row2">${m.done ? '' : `<button class="btn" data-act="resume" data-id="${m.id}">Riprendi</button>`}<button class="btn ghost danger" data-act="delm">Elimina</button></div>`;
     return h;
   };

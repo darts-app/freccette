@@ -5,10 +5,10 @@
   // sigma in mm, tarati con tests/calibra.js (media su 3 freccette, 501 chiusura doppio)
   const LEVELS = [
     { id: 1, name: 'Principiante', avg: 30, sigma: 28.6 },
-    { id: 2, name: 'Medio', avg: 45, sigma: 18.4 },
-    { id: 3, name: 'Bravo', avg: 60, sigma: 13.3 },
-    { id: 4, name: 'Forte', avg: 75, sigma: 10.2 },
-    { id: 5, name: 'Pro', avg: 90, sigma: 7.6 },
+    { id: 2, name: 'Medio', avg: 38, sigma: 21.9 },
+    { id: 3, name: 'Bravo', avg: 48, sigma: 17 },
+    { id: 4, name: 'Forte', avg: 60, sigma: 13.3 },
+    { id: 5, name: 'Pro', avg: 75, sigma: 10.2 },
   ];
   // punteggi comodi da lasciare per la chiusura
   const GOOD = [40, 32, 36, 24, 16, 20, 8, 12, 28, 4, 38, 34, 30, 26, 22, 18, 14, 10, 6, 2];

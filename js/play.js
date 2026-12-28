@@ -290,15 +290,11 @@
       <div class="kpad ${padOpen ? 'open' : ''}"><div class="khead"><span class="kwho"><b>${esc(who().name)}</b><span class="num ${bust ? 'bust' : ''}">${bust ? 'Sballo' : now}</span><em class="${!openNow ? 'need' : ''}">${hint}</em></span><div class="kslots">${slots}</div></div>${keys}<button class="key bk ${voiceOk ? '' : 'wide'}" data-act="back" aria-label="Cancella l'ultimo tiro">${D.icon('bksp')}</button>${voiceOk ? '<button class="key close" data-act="pad">Chiudi</button>' : ''}</div>`;
   };
   D.views.fine = function () {
-    const c = m.cfg, w = c.players[st.winner];
-    const rows = c.players.map((p) => {
-      const s = D.stats.forPlayer([m], p.id);
-      return `<tr><th>${esc(p.name)}</th><td>${num(s.avg)}</td><td>${s.f9d ? num(s.f9) : '–'}</td><td>${c.out === 'double' && s.dblTry ? s.dblPct + '%' : '–'}</td><td>${s.t180}</td><td>${s.hiOut || '–'}</td></tr>`;
-    }).join('');
-    return `<div class="win"><em>Partita vinta da</em><b>${esc(w.name)}</b></div>
-      <table class="sum"><tr><th></th><th>media</th><th>prime 9</th><th>doppi</th><th>180</th><th>chiusura</th></tr>${rows}</table>
+    const w = m.cfg.players[st.winner];
+    return `<div class="win"><em>Partita vinta da</em><b>${esc(w.name)}</b><span class="fs">${D.matchScore(m)}</span></div>
       <button class="btn big" data-act="again">Rivincita</button>
-      <div class="row2"><button class="btn ghost" data-act="undoEnd">${D.icon('undo')}Correggi</button><button class="btn ghost" data-act="exit">Home</button></div>`;
+      <div class="row2"><button class="btn ghost" data-act="undoEnd">${D.icon('undo')}Correggi</button><button class="btn ghost" data-act="exit">Home</button></div>
+      ${D.matchStats(m)}`;
   };
   D.play = { create, open, heard, rematchCfg, awake: (on) => (on ? keepAwake() : sleepOk()) };            // heard: anche per provare la voce dal Mac
 })(globalThis.D = globalThis.D || {});

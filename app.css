@@ -277,13 +277,27 @@ body.v-partita .app { height: 100%; gap: 0; padding-bottom: 0; }
 .key.bk svg.i { width: 24px; height: 24px; }
 
 /* Fine partita */
-.win { display: flex; flex-direction: column; align-items: center; padding: 40px 0 10px; }
+.win { display: flex; flex-direction: column; align-items: center; padding: 20px 0 6px; }
 .win em { font-style: normal; color: var(--muted); font-weight: 700; }
 .win b { font-size: 40px; font-weight: 800; color: var(--accent); text-align: center; }
 table { width: 100%; border-collapse: collapse; }
-.sum th, .sum td { padding: 10px 6px; text-align: center; border-bottom: 1px solid var(--line); }
-.sum th:first-child { text-align: left; }
-.sum tr:first-child th { color: var(--muted); font-size: 13px; }
+.win .fs { margin-top: 4px; font-size: 17px; color: var(--muted); text-align: center; }
+.win .fs b { font-size: 17px; color: var(--text); } .win .fs i { font-style: normal; }
+/* statistiche della partita: voci in riga, giocatori in colonna; in chiaro il migliore, pallino verde = vinto */
+.cmp { table-layout: fixed; }
+.cmp th, .cmp td { padding: 10px 4px; text-align: center; border-top: 1px solid var(--line); font-size: 16px; font-weight: 600; color: var(--muted); }
+.cmp th:first-child { width: 42%; padding-left: 14px; text-align: left; font-size: 14px; font-weight: 500; color: var(--text); }
+.cmp .hd th { border-top: 0; padding-bottom: 4px; font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp td.hi { color: var(--text); font-weight: 800; }
+.cmp .big td { font-size: 24px; }
+.cmp small { display: block; font-size: 11px; font-weight: 500; color: var(--faint); }
+.cmp .setr th:first-child { font-weight: 700; }
+.cmp .legr th:first-child { padding-left: 28px; color: var(--muted); } .cmp .legr td { font-size: 14px; }
+.cmp.n3 th:first-child, .cmp.n4 th:first-child { width: 30%; padding-left: 12px; font-size: 13px; }
+.cmp.n3 .legr th:first-child, .cmp.n4 .legr th:first-child { padding-left: 22px; }
+.cmp.n3 td, .cmp.n4 td { font-size: 14px; } .cmp.n3 .big td, .cmp.n4 .big td { font-size: 18px; } .cmp.n4 small { font-size: 10px; }
+i.w { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.cap { font-size: 12px; color: var(--faint); } .cap i.w { margin: 0 5px 0 0; }
 
 /* Giocatori e storico */
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -296,6 +310,11 @@ table { width: 100%; border-collapse: collapse; }
 .chart text { fill: var(--muted); font-size: 11px; }
 .mrow .when { font-size: 13px; }
 .mrow .when em { color: var(--gold); text-transform: none; letter-spacing: 0; font-size: 13px; }
+.turns + .turns { border-top: 1px solid var(--line); }
+.turns summary { display: flex; align-items: center; gap: 8px; padding: 14px; font-size: 15px; font-weight: 600; list-style: none; cursor: pointer; }
+.turns summary::-webkit-details-marker { display: none; }
+.turns summary em { margin-left: auto; font-style: normal; font-size: 13px; font-weight: 400; color: var(--muted); }
+.turns summary i { font-style: normal; font-size: 20px; line-height: 1; color: var(--faint); transition: transform .15s; } .turns[open] summary i { transform: rotate(90deg); }
 .legt th { color: var(--muted); font-size: 13px; font-weight: 600; padding: 4px; }
 .legt td { text-align: center; padding: 6px 4px; border-top: 1px solid var(--line); }
 .legt td b { display: block; font-size: 17px; }
