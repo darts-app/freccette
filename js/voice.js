@@ -9,7 +9,7 @@
   const FAST_MS = 350, IDLE_MS = 8000;                       // IDLE_MS: «Un tocco» si spegne dopo 8 s senza sentire niente
   let sess = 0, fastT = 0, idleT = 0, fastKey = '', fastText = '', hist = {}, tl = {};
   // tl[key] = come è andata la frase: [testo provvisorio, ms in cui è rimasto uguale]; serve a capire se «20 e 5» era un numero o due tiri
-  const LOGMAX = 40;
+  const LOGMAX = 120;
   const emit = (s) => { if (h.onState) h.onState(s); };
   function supported() { return !!SR; }
   function make() {
@@ -87,6 +87,8 @@
     try { rec = make(); rec.start(); startedAt = Date.now(); idle(); emit('listening'); return true; } catch (e) { rec = null; emit('paused'); return false; }
   }
   function stop() {
+    // «Un tocco» chiude prima della frase finale: nel registro ci va lo stesso, con quello che si era sentito
+    if (rec) Object.keys(tl).forEach((k) => { const t = tl[k], l = t[t.length - 1]; l[1] = Date.now() - l[2]; note(['(chiuso) ' + l[0]], k); });
     want = false; clearTimeout(fastT); clearTimeout(idleT); fastKey = ''; hist = {}; tl = {};
     if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) { /* già fermo */ } }
     emit('idle');

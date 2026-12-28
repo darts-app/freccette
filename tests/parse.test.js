@@ -154,7 +154,7 @@
   T.eq(P('18 14'), 'partial:18 14', '«18 14» = 18 e 14');
   T.eq(P('20 13'), 'partial:20 13', '«20 13» = 20 e 13, non 20 1 3');
   T.eq(P(['13', '1 3'], ctx(2)), 'partial:13', 'prima ipotesi «13», riserva «1 3»: vale 13');
-  T.eq(P(['13', 'Uno tre'], ctx(2)), 'partial:13', 'prima ipotesi «13», riserva «uno tre»: vale 13');
+  T.eq(P(['13', 'Uno tre'], ctx(2)), 'ok:1 3', 'prima ipotesi «13», riserva a parole «uno tre»: 1 e 3 (0.7.3)');
   T.eq(P(['20 13', '20 1 3']), 'partial:20 13', '«20 13» | «20 1 3»: vale 20 13');
   T.eq(P(['Tredici', '1 3'], ctx(2)), 'partial:13', '«tredici» | «1 3»: vale 13');
   const Q = (alts, more, c) => { const r = D.parse.choose(alts, c || ctx(3), more); return r.kind + (r.darts ? ':' + S(r.darts) : ''); };
@@ -181,7 +181,8 @@
   T.eq(Q(['20 51']), 'ok:20 5 1', 'finale «20 51» = 20 5 1');
   T.eq(P('010'), 'ok:0 1 0', '«010» = 0 1 0 (lo zero davanti non si perde)');
   T.eq(P('01'), 'partial:0 1', '«01» = 0 1');
-  T.eq(H(['doppio 13'], { 'doppio 1': 500 }), 'partial:D13', '«doppio 13» è un tiro solo');
+  T.eq(H(['doppio 13'], { 'doppio 1': 500 }), 'partial:D1 3', '«doppio uno» fermo, poi «doppio 13» = D1 e 3 (0.7.3)');
+  T.eq(P('doppio 13'), 'partial:D13', '«doppio 13» detto di fila è un tiro solo');
   // 0.6.4 (2026-11-27): «cinque, zero» Safari lo scrive «50» = era centro. Ora 50 in cifre = 5 e fuori, centro = «bull»
   T.eq(P('50'), 'partial:5 0', '«50» in cifre = 5 e fuori');
   T.eq(P('20 50'), 'ok:20 5 0', '«20 50» = 20 5 0');
@@ -215,6 +216,24 @@
     ['20 triplo', 'none'], ['venti cinque doppio sedici bravissimo', 'ok:20 5 D16'],
   ].forEach((c) => T.eq(P(c[0]), c[1], '«' + c[0] + '»'));
   T.eq(D.parse.choose(['siamo in tre'], ctx(3)).chat, true, 'chiacchiere riconosciute: niente bip di errore');
+  T.group('numeri uniti e triplo storpiato (0.7.3)');
+  T.eq(H(['11'], { 'uno': 10 }), 'partial:1 1', '«uno» poi «11» = 1 e 1');
+  T.eq(H(['11'], { 'un': 90 }), 'partial:11', '«undici» detto di fila resta 11');
+  T.eq(H(['14'], { 'uno': 20 }), 'partial:1 4', '«uno» per un attimo poi «14» = 1 e 4');
+  T.eq(H(['14'], { 'quattro': 90 }), 'partial:14', '«quattordici» passa da «quattro», resta 14');
+  T.eq(H(['20 11'], { '20': 200, '20 uno': 100 }), 'ok:20 1 1', '«20 uno uno» = 20 1 1');
+  T.eq(H(['11 5'], { 'uno': 100, '11': 200 }), 'ok:1 1 5', 'resta diviso anche quando la frase continua');
+  T.eq(P(['14', 'uno quattro']), 'partial:1 4', 'riserva scritta a parole «uno quattro» = 1 e 4');
+  T.eq(P('undici'), 'partial:11', '«undici» a parole = 11');
+  T.eq(H(['undici'], { 'uno': 300 }), 'partial:11', '«undici» a parole non si divide mai');
+  [['tipo 20 cinque uno', 'ok:T20 5 1'], ['dopo 16', 'partial:D16'], ['20 cinque dopo 16', 'ok:20 5 D16'], ['Vitro 20 cinque', 'partial:T20 5'],
+    ['Proventi cinque uno', 'ok:T20 5 1'], ['trip lo venti', 'partial:T20'], ['doppi o 16', 'partial:D16'], ['triplo vendi', 'partial:T20'],
+    ['Do doppio 10', 'partial:D10'], ['troppo 19', 'partial:T19'], ['coppia 8', 'partial:D8'], ['doppiosedici', 'partial:D16'], ['14 dopo', 'partial:14'],
+    ['ci vediamo dopo', 'none'], ['dopo venti minuti', 'none'], ['un tipo strano', 'none'], ['che bel libro', 'none'],
+  ].forEach((c) => T.eq(P(c[0]), c[1], '«' + c[0] + '»'));
+  T.eq(P(['20 cinque', 'Triplo 20 cinque']), 'partial:T20 5', 'il «triplo» sentito solo nella riserva non si perde');
+  T.eq(Q(['20 cinque uno'], ['triplo 20', 'triplo 20 cinque']), 'ok:T20 5 1', 'il «triplo» sentito prima non si perde alla fine');
+  T.eq(P(['20', 'Triplo 20'], ctx(3, 40)), 'ok:T20', 'triplo recuperato che fa sballare');
   T.eq(P('111', ctx(2)), 'ambiguous:1 11|11 1', 'mancano 2 tiri: «111» chiede');
   T.eq(P(['111', '1 1 1']), 'ok:1 1 1', '«111 | 1 1 1»');
 })();

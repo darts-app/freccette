@@ -5,9 +5,28 @@
   const NUM = { zero: 0, uno: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10,
     undici: 11, dodici: 12, tredici: 13, quattordici: 14, quindici: 15, sedici: 16, diciassette: 17, diciotto: 18,
     diciannove: 19, venti: 20, venticinque: 25, cinquanta: 50 };
-  // «libro», «pro» = come Safari sente «triplo»; «pool», «entro» = «bull», «centro» (prove vere sull'iPhone)
-  const MULT = { triplo: 3, tripla: 3, tripli: 3, triple: 3, t: 3, libro: 3, pro: 3, doppio: 2, doppia: 2, doppi: 2, doppie: 2, d: 2,
+  const MULT = { triplo: 3, tripla: 3, tripli: 3, triple: 3, t: 3, doppio: 2, doppia: 2, doppi: 2, doppie: 2, d: 2,
     singolo: 1, singola: 1, singoli: 1 };
+  // «triplo» e «doppio» sentiti male: parole viste sull'iPhone («Libro 20», «Vitro 20», «Pro 20») e parole a non più di 2 lettere
+  // di distanza («tipo 20», «dopo 16»). Valgono solo subito prima di un numero (vedi tokens: soft).
+  const SOFT = { libro: 3, libri: 3, litro: 3, vitro: 3, vetro: 3, nitro: 3, pro: 3, tri: 3, trip: 3, trippa: 3, ripro: 3,
+    oppio: 2, scoppio: 2, coppia: 2, coppie: 2, dubbio: 2, doppler: 2, dop: 2, do: 2 };
+  function dist(a, b) {
+    let p = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const c = [i];
+      for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      p = c;
+    }
+    return p[b.length];
+  }
+  function soft(x) {
+    if (SOFT[x]) return SOFT[x];
+    if (x.length < 4) return 0;
+    const t = Math.min(dist(x, 'triplo'), dist(x, 'tripla')), d = Math.min(dist(x, 'doppio'), dist(x, 'doppia'));
+    return Math.min(t, d) > 2 || t === d ? 0 : t < d ? 3 : 2;
+  }
+  const GLUE = { di: 1, da: 1, lo: 1, plo: 1, o: 1, io: 1, pio: 1, del: 1 };       // «trip lo venti», «doppi o 16», «triplo di venti»
   const BULL = { centro: 1, bull: 1, bullseye: 1, bulls: 1, bul: 1, bullet: 1, pool: 1, entro: 1 };
   const MISS = { fuori: 1, niente: 1, mancato: 1, mancata: 1, miss: 1, nulla: 1 };
   const CMD = { annulla: 'undo', indietro: 'undo', correggi: 'fix', cancella: 'fix' };
@@ -21,6 +40,14 @@
   const TALK2 = { a: 1, per: 1 };                            // «due a uno»: solo se nella frase ci sono già altre chiacchiere
 
   function words(text) {
+    const w = split(text), out = [];
+    w.forEach((x) => {                                       // «triplo venti» scritto in una parola: «Proventi», «triploventi», «doppiosedici»
+      const g = /^(?:ri)?pro?v[ae]nti$/.test(x) ? ['pro', 'venti'] : null, k = /^(tripl[oaie]|doppi[oae])(.+)$/.exec(x);
+      if (g) out.push(g[0], g[1]); else if (k && k[2] in NUM) out.push(k[1], k[2]); else out.push(x);
+    });
+    return out;
+  }
+  function split(text) {
     return String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
       .replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2')
       .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
@@ -59,7 +86,15 @@
       let v = null;
       if (x in NUM) v = NUM[x];
       else if (/^\d+$/.test(x)) v = parseInt(x, 10);
-      if (v === null) { out.skip++; if (!FILL[x] && !(x === 'di' && out.length && out[out.length - 1].t === 'm')) out.push({ t: 'x' }); continue; }              // parola di contorno: si ignora
+      const afterM = out.length > 0 && out[out.length - 1].t === 'm';
+      if (v === null && afterM && /^v[ei]n[dt][ie]?$/.test(x)) v = 20;       // «triplo vendi»
+      if (v === null) {                                      // parola di contorno: si ignora
+        out.skip++;
+        if (afterM && GLUE[x]) continue;
+        const sm = FILL[x] || TALK[x] ? 0 : soft(x);
+        if (sm) out.push({ t: 'm', v: sm, soft: 1 }); else if (!FILL[x]) out.push({ t: 'x' });
+        continue;
+      }
       if ((v === 2 || v === 3) && (nx === 'volte' || nx === 'per')) { out.push({ t: 'm', v: v }); i++; continue; }
       if (/^0\d+$/.test(x)) {                              // «010», «01»: lo zero davanti è un tiro fuori, non si perde
         out.push(x.length <= 3 ? { t: 'g', op: [{ v: x.split('').map(Number), p: 0 }], raw: x } : { t: 'bad' }); continue;
@@ -86,9 +121,13 @@
   const isDart = (x) => x.t === 'n' || x.t === 'g' || x.t === 'bull' || x.t === 'miss';
   function tokens(text) {
     const raw = rawTokens(text), done = (list, noise, chat, lead) => { list.skip = raw.skip; list.noise = noise; list.chat = chat; list.lead = lead; return list; };
-    let tk = raw.map((x, i) => {
-      const nx = raw[i + 1], pv = raw[i - 1];
+    // «do doppio 10», «doppio doppio 16»: vale l'ultimo
+    // «14 dopo…» in fondo a dei tiri: forse sta arrivando «doppio», intanto il 14 resta
+    const one1 = raw.filter((x, i) => !(x.t === 'm' && raw[i + 1] && raw[i + 1].t === 'm') && !(x.soft && i > 0 && i === raw.length - 1 && isDart(raw[i - 1])));
+    let tk = one1.map((x, i) => {
+      const nx = one1[i + 1], pv = one1[i - 1];
       if (x.t === 'm' && nx && nx.t === 'x') return { t: 'x' };                                     // «d'accordo», «un libro bello»
+      if (x.soft && !(nx && (nx.t === 'n' || nx.t === 'g') && nx.v !== 0)) return { t: 'x' };
       if (isDart(x) && TALK[x.prev] && !(pv && pv.t === 'm')) return { t: 'x' };
       return x;
     });
@@ -108,7 +147,7 @@
     let best = null, bestN = 0;
     runs.forEach((r) => {
       const n = r.tk.filter(isDart).length;
-      const d = r.tk[0], plain = r.tk.length === 1;           // un numero solo, senza doppio o triplo
+      const d = r.tk[r.tk.length - 1], plain = r.tk.length === 1 || (r.tk.length === 2 && r.tk[0].soft);   // un numero solo, senza un vero doppio o triplo
       if (plain && n === 1 && d.t !== 'bull' && (d.t === 'miss' || r.end < tk.length - 1 || noise >= 3)) return;
       if ((n || r.end === tk.length - 1) && n >= bestN) { best = r; bestN = n; }
     });
@@ -173,31 +212,68 @@
   // «firma» di una frase: le cifre e i segni in fila, senza spazi. «13», «tredici», «1 3» e «uno tre» hanno la stessa firma:
   // è la stessa voce raggruppata in modo diverso, e allora vale come la raggruppa Safari nella prima ipotesi.
   const sigOf = (tk) => tk.map((x) => x.t === 'n' ? String(x.v) : x.t === 'g' ? x.raw : x.t === 'm' ? 'm' + x.v : x.t === 'bull' ? 'b' : x.t === 'miss' ? 'x' : '?').join('');
-  // Safari unisce due tiri detti in fretta: «venti, cinque» → «25», «uno, tre» → «13». Se nello stesso ascolto il primo pezzo
-  // (20, 1) era già apparso da solo e c'è rimasto almeno HOLD_MS prima che il testo cambiasse, erano due tiri, non un numero.
-  // more.hold = { testo provvisorio: ms in cui è rimasto uguale } (lo riempie voce.js). «venticinque» detto di fila passa
-  // da «venti» in un attimo, quindi resta 25.
-  const HOLD_MS = 200;
+  // Safari unisce due tiri detti in fretta: «uno, quattro» → «14», «uno, uno» → «11», «venti, cinque» → «25».
+  // Si capisce da quello che ha scritto PRIMA (0.7.3): chi dice «quattordici» non passa mai da «uno», chi dice «venti» non passa
+  // da «due». Quindi se il primo pezzo era già apparso da solo, erano due tiri, anche se è durato un attimo.
+  // «venticinque» invece passa davvero da «venti»: lì serve una piccola pausa (200 ms).
+  // more = testi provvisori, more.hold = { testo: ms in cui è rimasto uguale } (li riempie voice.js)
+  const DIGIT_MS = 80, HOLD_MS = { 25: 200 };
   const MERGED = { 20: [2, 0], 10: [1, 0], 25: [20, 5], 19: [1, 9], 18: [1, 8], 17: [1, 7], 16: [1, 6], 15: [1, 5], 14: [1, 4], 13: [1, 3], 12: [1, 2], 11: [1, 1] };
   const MTXT = { 3: 'triplo', 2: 'doppio', 1: 'singolo' };
   const toText = (tk) => tk.map((x) => x.t === 'n' ? String(x.v) : x.t === 'g' ? x.raw : x.t === 'm' ? MTXT[x.v] : x.t === 'bull' ? 'bull' : x.t === 'miss' ? 'fuori' : '').join(' ');
+  const WORDS = { 1: 'uno', 2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque', 6: 'sei', 7: 'sette', 8: 'otto', 9: 'nove', 0: 'zero' };
   function resplit(alts, more) {
-    if (!alts.length || !more || !more.hold) return alts;
-    const tk = tokens(alts[0]), held = {}, heldSplit = {};
-    Object.keys(more.hold).forEach((t) => { if (more.hold[t] >= HOLD_MS) { held[sigOf(tokens(t))] = 1; heldSplit[toText(tokens(t))] = 1; } });
+    if (!alts.length) return alts;
+    const ms = {}, apart = {}, hold = (more && more.hold) || {};
+    (more || []).concat(Object.keys(hold)).forEach((t) => {
+      const tt = tokens(t), k = sigOf(tt), l = tt[tt.length - 1];
+      // a parole («uno») è certo; in cifre («1») può essere un «13» a metà: deve restare almeno DIGIT_MS
+      const h = Math.max(hold[t] || 0, l && l.word ? DIGIT_MS : 0);
+      ms[k] = Math.max(ms[k] || 0, h);
+      if (h >= 200 || (l && l.word)) apart[toText(tt)] = 1;
+    });
+    // ipotesi di riserva scritta a parole («14» | «uno quattro»): nessuno scrive così «quattordici»
+    const spelled = (a, b) => alts.slice(1).some((t) => (' ' + words(t).join(' ') + ' ').indexOf(' ' + WORDS[a] + ' ' + WORDS[b] + ' ') >= 0);
+    let tk = tokens(alts[0]), cut = false;
     for (let i = 0; i < tk.length; i++) {
-      const sp = tk[i].t === 'n' && MERGED[tk[i].v];
-      if (!sp || (i > 0 && tk[i - 1].t === 'm')) continue;       // «doppio 13» è un tiro solo
-      const nt = tk.slice(0, i).concat({ t: 'n', v: sp[0] }, { t: 'n', v: sp[1] }, tk.slice(i + 1));
-      // diviso se il primo pezzo («1») è rimasto fermo da solo; per 10 e 20 anche se Safari ha già scritto «1 0» staccato
-      const pre = held[sigOf(tk.slice(0, i).concat({ t: 'n', v: sp[0] }))];
-      const zero = sp[1] === 0 && heldSplit[toText(nt.slice(0, i + 2))];
-      if (!pre && !zero) continue;
-      return [toText(nt)].concat(alts);
+      const v = tk[i].v, sp = tk[i].t === 'n' && !tk[i].word && MERGED[v];
+      if (!sp) continue;
+      const pre = ms[sigOf(tk.slice(0, i).concat({ t: 'n', v: sp[0] }))];
+      // per 10 e 20 basta anche aver visto «1 0» staccato
+      const zero = sp[1] === 0 && apart[toText(tk.slice(0, i).concat({ t: 'n', v: sp[0] }, { t: 'n', v: 0 }))];
+      if (!(pre >= (HOLD_MS[v] || DIGIT_MS)) && !zero && !(v !== 25 && spelled(sp[0], sp[1]))) continue;
+      tk = tk.slice(0, i).concat({ t: 'n', v: sp[0] }, { t: 'n', v: sp[1] }, tk.slice(i + 1));
+      cut = true; i++;
     }
-    return alts;
+    return cut ? [toText(tk)].concat(alts) : alts;
+  }
+  // «triplo» e «doppio» persi per strada: se un'altra ipotesi o un testo provvisorio ha gli stessi numeri con il triplo, vale il triplo
+  function boost(r, texts) {
+    if (!r.darts) return r;
+    let ds = r.darts;
+    texts.forEach((t) => {
+      if (t.toLowerCase().search(/[td]/) < 0) return;
+      const p = parse(t);
+      (p.cands || []).forEach((c) => {
+        if (c.length > ds.length || c.some((d, i) => d.s !== ds[i].s || (d.m === 0) !== (ds[i].m === 0))) return;
+        ds = ds.map((d, i) => (c[i] && d.m === 1 && c[i].m > 1 && !(d.s === 25 && c[i].m === 3) ? B.dart(d.s, c[i].m) : d));
+      });
+    });
+    if (ds !== r.darts) { ds.pen = r.darts.pen; return Object.assign({}, r, { darts: ds }); }
+    return r;
   }
   function choose(alts, ctx, more) {
+    const r = choose0(alts, ctx, more);
+    if (r.kind !== 'ok' && r.kind !== 'partial') return r;
+    const b = boost(r, alts.concat(more || []));
+    if (b === r) return r;
+    // con il triplo i conti cambiano: il turno può finire prima (sballo) o non finire più
+    const e = ctx.ends(b.darts);
+    if (e >= 0 && e < b.darts.length - 1) { if (!ctx.busts || !ctx.busts(b.darts.slice(0, e + 1))) return r; b.darts = b.darts.slice(0, e + 1); }
+    b.kind = e >= 0 || b.darts.length === ctx.need ? 'ok' : 'partial';
+    return b;
+  }
+  function choose0(alts, ctx, more) {
     const sp = resplit(alts, more);
     let r = choose1(sp, ctx);
     if (sp !== alts) { if (r.kind === 'none') r = choose1(alts, ctx); else alts = sp; }   // diviso non ci sta (troppi tiri): vale il numero intero
