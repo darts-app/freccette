@@ -12,8 +12,13 @@
   const MISS = { fuori: 1, niente: 1, mancato: 1, mancata: 1, miss: 1, nulla: 1 };
   const CMD = { annulla: 'undo', indietro: 'undo', correggi: 'fix', cancella: 'fix' };
 
-  // parole che si dicono insieme ai tiri: non contano come chiacchiere
-  const FILL = { per: 1, favore: 1, e: 1, ed: 1, poi: 1, allora: 1, ok: 1, ho: 1, fatto: 1, preso: 1, punti: 1, il: 1, la: 1, un: 1, a: 1 };
+  const set = (t) => t.split(' ').reduce((o, w) => { o[w] = 1; return o; }, {});
+  // parole che si dicono insieme ai tiri, esclamazioni comprese: non contano come chiacchiere e non separano i numeri
+  const FILL = set('per favore e ed poi allora ok okay ho ha fatto preso punti il la un a ah eh oh uh ehm mah beh boh si no ecco quindi dai vai ' +
+    'che sfiga cazzo merda culo mannaggia porca miseria madonna dio peccato bene male bello bella grande bravo brava bravissimo bravissima forza ottimo perfetto');
+  // un numero subito dopo queste parole fa parte del discorso («in tre», «alle nove», «mancano 81»), non è un tiro
+  const TALK = set('in alle dalle le di da con tra fra ogni siamo ai agli altri altre ultimi ultime ore manca mancano resta restano rimane rimangono');
+  const TALK2 = { a: 1, per: 1 };                            // «due a uno»: solo se nella frase ci sono già altre chiacchiere
 
   function words(text) {
     return String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -38,11 +43,14 @@
 
   // parole → segni: m (moltiplicatore), n (numero; «sp» = come dividerlo se Safari ha attaccato due cifre),
   // g (cifre attaccate: «op» = divisioni possibili), bull, miss, cmd, bad. out.skip = parole ignorate.
-  function tokens(text) {
+  function rawTokens(text) {
     const w = words(text), out = [];
-    out.skip = 0; out.noise = 0;                             // noise = parole sconosciute vere (senza «e», «poi»…)
+    out.skip = 0;
+    let from = 0, seen = 0;
+    const mark = () => { for (; seen < out.length; seen++) out[seen].prev = w[from - 1] || ''; };   // la parola detta prima di ogni segno
     for (let i = 0; i < w.length; i++) {
       const x = w[i], nx = w[i + 1];
+      mark(); from = i;
       if (CMD[x]) { out.push({ t: 'cmd', v: CMD[x] }); continue; }
       if (x === 'mezzo' && nx === 'centro') { out.push({ t: 'n', v: 25, word: 1 }); i++; continue; }
       if (MULT[x]) { out.push({ t: 'm', v: MULT[x] }); continue; }
@@ -51,7 +59,7 @@
       let v = null;
       if (x in NUM) v = NUM[x];
       else if (/^\d+$/.test(x)) v = parseInt(x, 10);
-      if (v === null) { out.skip++; if (!FILL[x]) out.noise++; continue; }              // parola di contorno: si ignora
+      if (v === null) { out.skip++; if (!FILL[x] && !(x === 'di' && out.length && out[out.length - 1].t === 'm')) out.push({ t: 'x' }); continue; }              // parola di contorno: si ignora
       if ((v === 2 || v === 3) && (nx === 'volte' || nx === 'per')) { out.push({ t: 'm', v: v }); i++; continue; }
       if (/^0\d+$/.test(x)) {                              // «010», «01»: lo zero davanti è un tiro fuori, non si perde
         out.push(x.length <= 3 ? { t: 'g', op: [{ v: x.split('').map(Number), p: 0 }], raw: x } : { t: 'bad' }); continue;
@@ -68,7 +76,45 @@
       else if (/^\d+$/.test(x)) op = (splits(x, 2).length ? splits(x, 2) : splits(x, 3)).map((v) => ({ v: v, p: 0 }));
       out.push(op.length ? { t: 'g', op: op, raw: x } : { t: 'bad' });
     }
+    mark();
     return out;
+  }
+
+  // Isola i tiri dalle chiacchiere: la frase si taglia dove ci sono parole estranee e resta il gruppo di numeri più lungo
+  // (a pari lunghezza l'ultimo). Un numero solo vale se non è attaccato a un discorso («due birre», «siamo in tre»).
+  // out.noise = parole estranee, out.chat = solo chiacchiere, out.lead = chiacchiere prima dei tiri
+  const isDart = (x) => x.t === 'n' || x.t === 'g' || x.t === 'bull' || x.t === 'miss';
+  function tokens(text) {
+    const raw = rawTokens(text), done = (list, noise, chat, lead) => { list.skip = raw.skip; list.noise = noise; list.chat = chat; list.lead = lead; return list; };
+    let tk = raw.map((x, i) => {
+      const nx = raw[i + 1], pv = raw[i - 1];
+      if (x.t === 'm' && nx && nx.t === 'x') return { t: 'x' };                                     // «d'accordo», «un libro bello»
+      if (isDart(x) && TALK[x.prev] && !(pv && pv.t === 'm')) return { t: 'x' };
+      return x;
+    });
+    if (!tk.some((x) => x.t === 'x')) return done(tk, 0, false, false);
+    tk = tk.map((x, i) => (x.t === 'bad' || (isDart(x) && TALK2[x.prev] && !(i && tk[i - 1].t === 'm')) ? { t: 'x' } : x));
+    const noise = tk.filter((x) => x.t === 'x').length, darts = tk.filter(isDart).length;
+    const cmd = tk.filter((x) => x.t === 'cmd');
+    if (cmd.length) return noise < 2 ? done(cmd, noise, false, false) : done([], noise, true, false);
+    // gruppi di segni vicini; una parola estranea sola in mezzo a più tiri («20 cinque boh 16») non li separa
+    const runs = [];
+    let cur = null, gap = 0;
+    tk.forEach((x, i) => {
+      if (x.t === 'x') { gap++; return; }
+      if (!cur || gap > (noise < darts ? 1 : 0)) { cur = { tk: [], at: i, end: i }; runs.push(cur); }
+      gap = 0; cur.tk.push(x); cur.end = i;
+    });
+    let best = null, bestN = 0;
+    runs.forEach((r) => {
+      const n = r.tk.filter(isDart).length;
+      const d = r.tk[0], plain = r.tk.length === 1;           // un numero solo, senza doppio o triplo
+      if (plain && n === 1 && d.t !== 'bull' && (d.t === 'miss' || r.end < tk.length - 1 || noise >= 3)) return;
+      if ((n || r.end === tk.length - 1) && n >= bestN) { best = r; bestN = n; }
+    });
+    // «20 triplo»: il numero deve ancora arrivare, non sono chiacchiere
+    if (!best || !bestN) return done(best && noise < 2 ? best.tk : [], noise, !(best && noise < 2), false);
+    return done(best.tk, noise, false, best.at > 0);
   }
 
   // segni → letture possibili (liste di tiri). «25» è 25; come ripiego (penalità 1) anche 20 e 5.
@@ -115,8 +161,7 @@
   function parse(text) {
     const tk = tokens(text);
     const c = tk.find((x) => x.t === 'cmd');
-    // chiacchiere: più parole estranee che tiri («ho preso due birre fresche») = non è un turno
-    if (tk.noise >= 2 && tk.noise > (c ? 1 : tk.filter((x) => x.t !== 'm').length)) return { cands: [], chat: true, skip: tk.skip };
+    if (tk.chat) return { cands: [], chat: true, skip: tk.skip };
     if (c) return { cmd: c.v, skip: tk.skip };
     return { cands: readings(tk), tk: tk, skip: tk.skip };
   }
@@ -180,10 +225,12 @@
       // ipotesi di riserva con le stesse cifre raggruppate diversamente («13» → «1 3»): si ignora, vale la prima
       if (k > 0 && ok0 && p.tk && sigOf(p.tk) === sig0) continue;
       if (p.cmd) return { kind: 'cmd', cmd: p.cmd };
+      if (k === 0 && p.chat) return { kind: 'none', chat: true };
       const complete = [], seen = {};
       p.cands.slice().sort((a, b) => a.pen - b.pen).forEach((c0) => {
         // sballo a metà turno: si dicono lo stesso tutti e 3 i tiri, valgono quelli fino allo sballo (ctx.busts dice se è sballo)
         let c = c0;
+        if (p.tk.lead && c.length > ctx.need) { c = c.slice(-ctx.need); c.pen = c0.pen; }   // «siamo tre, 20 5 1»: valgono gli ultimi
         if (ctx.busts) { const e0 = ctx.ends(c); if (e0 >= 0 && e0 < c.length - 1 && ctx.busts(c.slice(0, e0 + 1))) { c = c.slice(0, e0 + 1); c.pen = c0.pen; } }
         if (c.length > ctx.need) return;
         const e = ctx.ends(c);
@@ -199,7 +246,7 @@
       if (low.length > 1 && !amb) amb = low;       // in dubbio: prima si guarda se un'altra ipotesi è chiara («125 fuori» / «Centro25 fuori»)
     }
     if (amb) return { kind: 'ambiguous', options: amb };
-    if (!partial) return { kind: 'none', chat: ps.length > 0 && !!ps[0].p.chat };
+    if (!partial) return { kind: 'none' };
     // (fino alla 0.5.3 qui un numero in cifre si divideva da solo: «20 13» → 20 1 3. Tolto: un numero detto resta quel numero)
     return { kind: 'partial', darts: partial };
   }

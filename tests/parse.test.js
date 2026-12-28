@@ -204,6 +204,17 @@
   T.eq(P('allora ho fatto venti e poi cinque'), 'partial:20 5', 'parole di contorno: i tiri valgono');
   T.eq(Q(['ho due birre fresche'], ['due', 'ho due']), 'none', 'il provvisorio «due» non resta se erano chiacchiere');
   T.eq(Q(['20 triplo 5'], ['20', '20 3', '20 3 5']), 'partial:20 T5', 'Safari cambia «3» in «triplo»: vale l\'ultimo testo');
+  T.group('numeri in mezzo alle chiacchiere');
+  [['ma guarda che serata stasera ragazzi venti cinque uno', 'ok:20 5 1'], ['siamo in tre venti cinque uno', 'ok:20 5 1'],
+    ['mi mancano 81 triplo venti cinque uno', 'ok:T20 5 1'], ['siamo due a uno venti venti cinque', 'ok:20 20 5'],
+    ['venti cinque uno adesso vado a prendere da bere', 'ok:20 5 1'], ['che sfiga venti', 'partial:20'],
+    ['venti cazzo cinque uno', 'ok:20 5 1'], ['aspetta un attimo triplo diciannove', 'partial:T19'],
+    ["d'accordo tocca a me venti cinque", 'partial:20 5'], ['ci vediamo alle nove', 'none'], ['siamo in tre', 'none'],
+    ['due birre', 'none'], ['due birre tre panini', 'none'], ['vado fuori', 'none'], ['andiamo in centro', 'none'],
+    ['che bel libro', 'none'], ['ah fuori', 'partial:0'], ['triplo di venti', 'partial:T20'], ['ha fatto 140 ieri sera', 'none'],
+    ['20 triplo', 'none'], ['venti cinque doppio sedici bravissimo', 'ok:20 5 D16'],
+  ].forEach((c) => T.eq(P(c[0]), c[1], '«' + c[0] + '»'));
+  T.eq(D.parse.choose(['siamo in tre'], ctx(3)).chat, true, 'chiacchiere riconosciute: niente bip di errore');
   T.eq(P('111', ctx(2)), 'ambiguous:1 11|11 1', 'mancano 2 tiri: «111» chiede');
   T.eq(P(['111', '1 1 1']), 'ok:1 1 1', '«111 | 1 1 1»');
 })();

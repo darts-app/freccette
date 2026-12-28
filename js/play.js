@@ -125,7 +125,8 @@
     }
     // «due…» che diventa «due birre fresche»: erano chiacchiere, si toglie il tiro (e torna il turno che si stava correggendo)
     if (r.chat) {
-      if (mine) { const fb = fixBack; if (final) unbind(); else uN = 0; setPending(fb || pend); if (fb) { clearTimeout(confirmT); confirmT = 0; fixing = true; fixBack = null; uKey = ''; gone[key] = 1; A.render(); } }
+      if (final) msg = 'Ignorato: «' + (alts[0] || '') + '»';
+      if (mine) { const fb = fixBack; if (final) unbind(); else uN = 0; setPending(fb || pend); if (fb) { clearTimeout(confirmT); confirmT = 0; fixing = true; fixBack = null; uKey = ''; gone[key] = 1; A.render(); } } else if (final) A.render();
       return false;
     }
     if (!final && r.kind !== 'ok' && r.kind !== 'partial') return false;

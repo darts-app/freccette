@@ -115,7 +115,7 @@
     const pend = mine ? pending.slice(0, pending.length - uN) : pending;
     const r = read(alts, pend, more);
     if (r.kind === 'cmd') { D.voice.beep(true); acts.dback(); if (key) gone[key] = 1; return true; }
-    if (r.chat) { if (mine) { setPending(pend, VOICE_MS); if (final) unbind(); else uN = 0; } return false; }
+    if (r.chat) { if (mine) { setPending(pend, VOICE_MS); if (final) unbind(); else uN = 0; } if (final) { msg = 'Ignorato: «' + (alts[0] || '') + '»'; A.render(); } return false; }
     if (r.kind === 'ok' || r.kind === 'partial') {
       const nd = pend.concat(r.darts), same = mine && nd.map(B.label).join() === pending.map(B.label).join();
       msg = '«' + (alts[0] || '') + '»';
