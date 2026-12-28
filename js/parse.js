@@ -12,6 +12,9 @@
   const MISS = { fuori: 1, niente: 1, mancato: 1, mancata: 1, miss: 1, nulla: 1 };
   const CMD = { annulla: 'undo', indietro: 'undo', correggi: 'fix', cancella: 'fix' };
 
+  // parole che si dicono insieme ai tiri: non contano come chiacchiere
+  const FILL = { per: 1, favore: 1, e: 1, ed: 1, poi: 1, allora: 1, ok: 1, ho: 1, fatto: 1, preso: 1, punti: 1, il: 1, la: 1, un: 1, a: 1 };
+
   function words(text) {
     return String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
       .replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2')
@@ -37,7 +40,7 @@
   // g (cifre attaccate: «op» = divisioni possibili), bull, miss, cmd, bad. out.skip = parole ignorate.
   function tokens(text) {
     const w = words(text), out = [];
-    out.skip = 0;
+    out.skip = 0; out.noise = 0;                             // noise = parole sconosciute vere (senza «e», «poi»…)
     for (let i = 0; i < w.length; i++) {
       const x = w[i], nx = w[i + 1];
       if (CMD[x]) { out.push({ t: 'cmd', v: CMD[x] }); continue; }
@@ -48,7 +51,7 @@
       let v = null;
       if (x in NUM) v = NUM[x];
       else if (/^\d+$/.test(x)) v = parseInt(x, 10);
-      if (v === null) { out.skip++; continue; }              // parola di contorno: si ignora
+      if (v === null) { out.skip++; if (!FILL[x]) out.noise++; continue; }              // parola di contorno: si ignora
       if ((v === 2 || v === 3) && (nx === 'volte' || nx === 'per')) { out.push({ t: 'm', v: v }); i++; continue; }
       if (/^0\d+$/.test(x)) {                              // «010», «01»: lo zero davanti è un tiro fuori, non si perde
         out.push(x.length <= 3 ? { t: 'g', op: [{ v: x.split('').map(Number), p: 0 }], raw: x } : { t: 'bad' }); continue;
@@ -112,6 +115,8 @@
   function parse(text) {
     const tk = tokens(text);
     const c = tk.find((x) => x.t === 'cmd');
+    // chiacchiere: più parole estranee che tiri («ho preso due birre fresche») = non è un turno
+    if (tk.noise >= 2 && tk.noise > (c ? 1 : tk.filter((x) => x.t !== 'm').length)) return { cands: [], chat: true, skip: tk.skip };
     if (c) return { cmd: c.v, skip: tk.skip };
     return { cands: readings(tk), tk: tk, skip: tk.skip };
   }
@@ -148,13 +153,16 @@
     return alts;
   }
   function choose(alts, ctx, more) {
-    alts = resplit(alts, more);
-    const r = choose1(alts, ctx);
-    if (!more || !more.length || r.kind === 'ok' || r.kind === 'cmd' || r.kind === 'ambiguous') return r;
-    const sig0 = alts.length ? sigOf(tokens(alts[0])) : '';
+    const sp = resplit(alts, more);
+    let r = choose1(sp, ctx);
+    if (sp !== alts) { if (r.kind === 'none') r = choose1(alts, ctx); else alts = sp; }   // diviso non ci sta (troppi tiri): vale il numero intero
+    if (!more || !more.length || r.chat || r.kind === 'ok' || r.kind === 'cmd' || r.kind === 'ambiguous') return r;
+    const sig0 = alts.length ? sigOf(tokens(alts[0])) : '', j25 = (x) => x.replace(/205/g, '25');
     let best = r;
     for (const t of more) {
       if (sigOf(tokens(t)) === sig0) continue;              // provvisorio «1 3», finale «13»: vale il finale
+      // se Safari ha proprio cambiato idea («20 3 5» → «20 triplo 5») vale l'ultimo testo; il provvisorio serve solo per «20 e 5» → «25»
+      if (r.kind !== 'none' && j25(sigOf(tokens(t))) !== j25(sig0)) continue;
       const r2 = choose1([t], ctx);
       if (r2.kind === 'ok' && !r2.darts.pen) return r2;
       if (r2.kind === 'partial' && (best.kind === 'none' || r2.darts.length > best.darts.length)) best = r2;
@@ -191,7 +199,7 @@
       if (low.length > 1 && !amb) amb = low;       // in dubbio: prima si guarda se un'altra ipotesi è chiara («125 fuori» / «Centro25 fuori»)
     }
     if (amb) return { kind: 'ambiguous', options: amb };
-    if (!partial) return { kind: 'none' };
+    if (!partial) return { kind: 'none', chat: ps.length > 0 && !!ps[0].p.chat };
     // (fino alla 0.5.3 qui un numero in cifre si divideva da solo: «20 13» → 20 1 3. Tolto: un numero detto resta quel numero)
     return { kind: 'partial', darts: partial };
   }

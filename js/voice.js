@@ -3,29 +3,31 @@
   'use strict';
   const SR = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
   let rec = null, want = false, mode = 'tap', h = {}, denied = false, startedAt = 0;
-  // Risposta veloce: Safari manda il testo anche mentre parli (risultati «provvisori»). Se un testo provvisorio
-  // resta uguale per FAST_MS si prova a segnarlo come turno completo; se resta uguale per PART_MS anche un tiro solo.
-  // h.fast(alts, key, part) segna i tiri e dice 'full' se il turno è pieno. La frase finale (stessa key) può correggerli.
-  const FAST_MS = 350, PART_MS = 650;
-  let sess = 0, fastT = 0, partT = 0, fastKey = '', fastText = '', hist = {}, tl = {};
+  // Risposta veloce: Safari manda il testo anche mentre parli (risultati «provvisori»). Dalla 0.7.1 ogni testo nuovo si
+  // segna subito: h.fast(alts, key, provvisori) rilegge la frase da capo e sostituisce i suoi tiri, quindi si corregge da sola.
+  // Il microfono di «Un tocco» invece si ferma solo se il turno è pieno e il testo resta uguale per FAST_MS.
+  const FAST_MS = 350, IDLE_MS = 8000;                       // IDLE_MS: «Un tocco» si spegne dopo 8 s senza sentire niente
+  let sess = 0, fastT = 0, idleT = 0, fastKey = '', fastText = '', hist = {}, tl = {};
   // tl[key] = come è andata la frase: [testo provvisorio, ms in cui è rimasto uguale]; serve a capire se «20 e 5» era un numero o due tiri
   const LOGMAX = 40;
   const emit = (s) => { if (h.onState) h.onState(s); };
   function supported() { return !!SR; }
   function make() {
     const r = new SR(), id = ++sess;
-    r.lang = 'it-IT'; r.interimResults = !!h.fast; r.maxAlternatives = 5; r.continuous = mode === 'always';
+    r.lang = 'it-IT'; r.interimResults = !!h.fast; r.maxAlternatives = 5; r.continuous = true;   // anche con «Un tocco»: una pausa tra due numeri non chiude l'ascolto
     r.onresult = (e) => {
+      if (rec !== r) return;                                 // risultato di un ascolto già chiuso
+      idle();
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i], key = id + ':' + i;
         const alts = [];
         for (let j = 0; j < res.length; j++) alts.push(res[j].transcript);
         if (!res.isFinal) { if (h.fast) interim(alts, key); continue; }
-        if (fastKey === key) { clearTimeout(fastT); clearTimeout(partT); fastKey = ''; }
+        if (fastKey === key) { clearTimeout(fastT); fastKey = ''; }
         const more = moreOf(key, true);
         note(alts, key);
         delete hist[key]; delete tl[key];
-        if (h.onResult) h.onResult(alts, key, more);
+        if (h.onResult && h.onResult(alts, key, more) === 'full' && mode === 'tap') { stop(); return; }
       }
     };
     r.onerror = (e) => {
@@ -35,7 +37,7 @@
     r.onend = () => {
       if (rec && rec !== r) return;                          // fine di un ascolto vecchio: si ignora
       rec = null;
-      if (want && mode === 'always') {                     // sempre in ascolto: riparte da solo
+      if (want) {                                            // riparte da solo («Un tocco»: finché non è spento da turno pieno, tocco o silenzio)
         if (Date.now() - startedAt < 1000) { want = false; emit('paused'); return; }   // si chiude subito: niente giri a vuoto
         try { rec = make(); rec.start(); startedAt = Date.now(); emit('listening'); return; } catch (err) { rec = null; emit('paused'); return; }
       }
@@ -43,6 +45,7 @@
     };
     return r;
   }
+  function idle() { clearTimeout(idleT); if (mode === 'tap') idleT = setTimeout(() => { if (rec && mode === 'tap') stop(); }, IDLE_MS); }
   // provvisori della frase + quanto è rimasto fermo ciascuno (more.hold); end = la frase è finita adesso
   function moreOf(key, end) {
     const hk = (hist[key] || []).slice(), t = tl[key] || [], hold = {};
@@ -68,25 +71,23 @@
     const now = Date.now(), tk = tl[key] || (tl[key] = []);
     if (tk.length) tk[tk.length - 1][1] = now - tk[tk.length - 1][2];
     tk.push([text, 0, now]);
-    clearTimeout(fastT); clearTimeout(partT); fastKey = key; fastText = text;
-    const go = (part) => {
+    clearTimeout(fastT); fastKey = key; fastText = text;
+    h.fast(alts, key, moreOf(key, false));                   // subito
+    fastT = setTimeout(() => {
       if (fastKey !== key || fastText !== text || !h.fast) return;
-      const r = h.fast(alts, key, part, moreOf(key, false));
-      if (r === 'full') { fastKey = ''; clearTimeout(partT); if (mode === 'tap') stop(); }   // un tocco: il microfono si libera subito
-    };
-    fastT = setTimeout(() => go(false), FAST_MS);
-    partT = setTimeout(() => go(true), PART_MS);
+      if (h.fast(alts, key, moreOf(key, false)) === 'full') { fastKey = ''; if (mode === 'tap') stop(); }   // un tocco: il microfono si libera
+    }, FAST_MS);
   }
-  // opts = { mode: 'tap'|'always', onResult(alts, key, provvisori), fast(alts, key, part) → 'full'|true|false (facoltativo), onState(s), onError(code) }
+  // opts = { mode: 'tap'|'always', onResult(alts, key, provvisori) e fast(alts, key, provvisori) → 'full' se il turno è pieno (fast facoltativo), onState(s), onError(code) }
   function start(opts) {
     h = opts; mode = opts.mode || 'tap';
     if (!SR) { emit('unsupported'); return false; }
     want = true; denied = false;
     if (rec) return true;
-    try { rec = make(); rec.start(); startedAt = Date.now(); emit('listening'); return true; } catch (e) { rec = null; emit('paused'); return false; }
+    try { rec = make(); rec.start(); startedAt = Date.now(); idle(); emit('listening'); return true; } catch (e) { rec = null; emit('paused'); return false; }
   }
   function stop() {
-    want = false; clearTimeout(fastT); clearTimeout(partT); fastKey = ''; hist = {}; tl = {};
+    want = false; clearTimeout(fastT); clearTimeout(idleT); fastKey = ''; hist = {}; tl = {};
     if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) { /* già fermo */ } }
     emit('idle');
   }

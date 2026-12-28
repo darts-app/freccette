@@ -1,7 +1,7 @@
 /* App freccette: dati, schermate, menu, finestrelle, backup, aggiornamenti. */
 (function (D) {
   'use strict';
-  const VERSION = '0.7.0';                                  // tenere uguale a VERSION in sw.js
+  const VERSION = '0.7.1';                                  // tenere uguale a VERSION in sw.js
   const $ = (id) => document.getElementById(id);
   const root = $('app'), body = document.body;
   const ls = (() => { try { return window.localStorage; } catch (e) { return { getItem() { return null; }, setItem() {} }; } })();
@@ -9,6 +9,7 @@
   D.esc = esc;
   D.views = {};                                             // nome → funzione che dà l'HTML
   D.acts = {};                                              // data-act → funzione(elemento)
+  let held = false, later = false, heldT = 0, drawn = false;
   const A = D.app = {
     VERSION: VERSION,
     data: D.store.load(ls),
@@ -16,8 +17,10 @@
     tab: 'gioca',     // gioca | allena | giocatori | storico
     sel: null,        // id del giocatore o della partita aperta
     wantReload: false,
-    persist() { D.store.save(ls, A.data); },
-    render() { render(); },
+    // memoria del telefono piena: si avvisa, se no la partita sparirebbe alla chiusura
+    persist() { const ok = D.store.save(ls, A.data); if (!ok && !A.full) A.toast('Memoria piena: salva il backup'); A.full = !ok; return ok; },
+    // col dito sullo schermo si aspetta a ridisegnare: se il tasto cambia sotto il dito, il tocco va perso
+    render() { if (held) { later = true; return; } render(); },
     go(view, sel) { A.view = view; if (sel !== undefined) A.sel = sel; render(); },
   };
 
@@ -30,6 +33,7 @@
   const TABS = [{ k: 'gioca', name: 'Gioca' }, { k: 'allena', name: 'Allenamento' }, { k: 'giocatori', name: 'Giocatori' }, { k: 'storico', name: 'Storico' }];
 
   function render() {
+    drawn = true;
     const tabs = A.view === 'home';
     const v = tabs ? A.tab : A.view;
     body.className = tabs ? 'has-tabs' : 'v-' + v;
@@ -113,13 +117,21 @@
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1800);
   };
 
+  const letGo = () => { clearTimeout(heldT); if (!held) return; held = false; if (later) { later = false; render(); } };
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('[data-act]')) return; held = true; clearTimeout(heldT); heldT = setTimeout(letGo, 1500); }, true);
+  // il click arriva subito dopo il rilascio: prima il click, poi il ridisegno
+  document.addEventListener('pointerup', () => { if (held) { clearTimeout(heldT); heldT = setTimeout(letGo, 60); } }, true);
+  document.addEventListener('pointercancel', letGo, true);
   // Tocchi: ogni elemento con data-act chiama D.acts[nome]
   document.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-act]');
-    if (!el || el.disabled) return;
+    const el = e.target.closest('[data-act]'), due = later;
+    clearTimeout(heldT); held = false; later = false;
+    if (!el || el.disabled) { if (due) render(); return; }
     D.voice.unlock();
     const f = D.acts[el.dataset.act];
+    drawn = false;
     if (f) f(el, e);
+    if (due && !drawn) render();                             // un ridisegno era in attesa e l'azione non l'ha fatto
   });
   D.acts.tab = (el) => { A.tab = el.dataset.k; A.view = 'home'; render(); };
   D.acts.home = () => { A.view = 'home'; render(); };

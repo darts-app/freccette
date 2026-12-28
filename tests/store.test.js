@@ -27,4 +27,6 @@
   try { S.importJSON(data, '{"app":"sport"}'); } catch (e) { err = e.message; }
   T.eq(err, 'file', 'file di un\'altra app rifiutato');
   T.ok(S.uid('p') !== S.uid('p'), 'id diversi');
+  const bad = { d: { 'freccette.data.v1': '{rotto' }, getItem(k) { return k in this.d ? this.d[k] : null; }, setItem(k, v) { this.d[k] = v; } };
+  T.eq([D.store.load(bad).matches.length, bad.d['freccette.data.v1.rotto']], [0, '{rotto'], 'dati rovinati: si riparte e resta una copia');
 })();

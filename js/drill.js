@@ -2,7 +2,8 @@
 (function (D) {
   'use strict';
   const A = D.app, esc = D.esc, acts = D.acts, B = D.board, TR = D.train;
-  const CONFIRM_MS = 500;      // allenamento: mezzo secondo dopo il terzo tiro (in partita dalla 0.5.3 si passa subito)
+  const CONFIRM_MS = 500;      // tastiera: mezzo secondo dopo il terzo tiro
+  const VOICE_MS = 1200;       // voce: un po' di più, perché Safari può ancora correggere l'ultimo numero («1» → «19»)
   let s = null, st = null;     // allenamento aperto e suo stato ricostruito
   let pending = [], mult = 1, confirmT = 0, msg = '', vstate = 'idle', opts = null;
   const dr = () => TR.drill(s.drill);
@@ -41,7 +42,7 @@
     open(t.id);
   };
   function open(id) {
-    clearTimeout(confirmT); confirmT = 0; A.sel = id; pending = []; mult = 1; msg = '';
+    clearTimeout(confirmT); confirmT = 0; A.sel = id; pending = []; unbind(); mult = 1; msg = '';
     refresh();
     A.view = 'allenamento'; D.play.awake(true);
     if (A.data.settings.listen === 'always') startVoice();
@@ -51,15 +52,20 @@
   /* ---------- Tiri, voce, conferma ---------- */
   function addDarts(ds) {
     if (!s || s.done) return;
+    unbind();
+    setPending(pending.concat(ds), CONFIRM_MS);
+  }
+  function setPending(ds, wait) {
     clearTimeout(confirmT); confirmT = 0;
-    pending = pending.concat(ds).slice(0, 3);
+    pending = ds.slice(0, 3);
     const r = dr().turn(st, pending);
     if (r.used < pending.length) pending = pending.slice(0, r.used);   // dopo la fine del turno non si tira
-    if (r.endAt >= 0 || pending.length === 3) confirmT = setTimeout(commit, CONFIRM_MS);
+    if (r.endAt >= 0 || pending.length === 3) confirmT = setTimeout(commit, wait);
     A.render();
   }
   function save() {                                          // registra il turno in corso (senza disegnare)
     clearTimeout(confirmT); confirmT = 0;
+    unbind();
     if (!pending.length) return;
     s.turns.push({ darts: pending }); pending = []; mult = 1; msg = '';
     refresh();
@@ -69,6 +75,7 @@
   function commit() {
     const r = pending.length ? dr().turn(st, pending) : null, ok0 = st.ok || 0;
     save();
+    if (A.data.settings.listen === 'tap') D.voice.stop();
     // bip speciali: sballo, chiusura (121), 180 (tiro al 20), nuovo record a fine allenamento
     const prev = s.done ? TR.best(A.data.trainings.filter((t) => t !== s), s.drill, s.player) : null;
     const rec = s.done && (prev === null || (dr().better === 'low' ? s.result < prev : s.result > prev));
@@ -88,33 +95,47 @@
       onError: (err) => { if (err === 'not-allowed' || err === 'service-not-allowed') { vstate = 'denied'; A.render(); } },
     });
   }
-  let taken = {};              // frasi già segnate con la risposta veloce: la frase finale si ignora
-  function read(alts, more, interim) {
+  // voce in diretta come in partita: uKey = frase che sta riempiendo il turno, uN = quanti tiri sono suoi, gone = frasi chiuse
+  let uKey = '', uN = 0, gone = {};
+  const unbind = () => { if (uKey) gone[uKey] = 1; uKey = ''; uN = 0; };
+  function read(alts, pend, more) {
     const x = dr();
     return D.parse.choose(alts, {
-      need: 3 - pending.length,
-      ends: (c) => { const t = x.turn(st, pending.concat(c)); return t.endAt < 0 ? -1 : t.endAt - pending.length; },
-      busts: (c) => x.turn(st, pending.concat(c)).bust,
-      interim: interim,
+      need: 3 - pend.length,
+      ends: (c) => { const t = x.turn(st, pend.concat(c)); return t.endAt < 0 ? -1 : t.endAt - pend.length; },
+      busts: (c) => x.turn(st, pend.concat(c)).bust,
     }, more);
   }
-  function fast(alts, key, part) {
-    if (part || taken[key] || A.view !== 'allenamento' || !s || s.done || confirmT) return false;
-    if (read(alts, undefined, true).kind !== 'ok') return false;
-    heard(alts); taken[key] = 1; return 'full';
-  }
-  function heard(alts, key, more) {
-    if (key && taken[key]) return;
-    if (A.view !== 'allenamento' || !s || s.done || confirmT) return;
-    const r = read(alts, more);
-    if (r.kind === 'cmd') { D.voice.beep(true); acts.dback(); return; }
-    if (r.kind === 'ok' || r.kind === 'partial') { msg = '«' + (alts[0] || '') + '»'; D.voice.beep(true); addDarts(r.darts); return; }
+  function fast(alts, key, more) { return hear(alts, key, false, more); }
+  function heard(alts, key, more) { return hear(alts, key, true, more); }
+  function hear(alts, key, final, more) {
+    if (A.view !== 'allenamento' || !s || s.done || (key && gone[key])) return false;
+    const mine = !!key && key === uKey;
+    if (confirmT && !mine) return false;
+    const pend = mine ? pending.slice(0, pending.length - uN) : pending;
+    const r = read(alts, pend, more);
+    if (r.kind === 'cmd') { D.voice.beep(true); acts.dback(); if (key) gone[key] = 1; return true; }
+    if (r.chat) { if (mine) { setPending(pend, VOICE_MS); if (final) unbind(); else uN = 0; } return false; }
+    if (r.kind === 'ok' || r.kind === 'partial') {
+      const nd = pend.concat(r.darts), same = mine && nd.map(B.label).join() === pending.map(B.label).join();
+      msg = '«' + (alts[0] || '') + '»';
+      if (!same) {
+        if (nd.length > pending.length || !mine) D.voice.beep(true);
+        setPending(nd, VOICE_MS);
+      }
+      if (key && !final) { if (uKey && uKey !== key) gone[uKey] = 1; uKey = key; uN = pending.length - pend.length; } else unbind();
+      if (same) A.render();
+      return confirmT ? 'full' : true;
+    }
+    if (!final) return false;
+    if (mine) { unbind(); return false; }                    // frase già segnata in parte: si tiene quello che c'è
     if (r.kind === 'ambiguous') {
       D.voice.beep(true); opts = r.options;
       A.sheet('<b class="stitle">Cosa hai detto?</b>' + r.options.map((o, i) => `<button class="btn ghost" data-act="dpick" data-i="${i}">${o.map(B.label).join(' · ')}</button>`).join(''));
-      return;
+      return false;
     }
     D.voice.beep(false); msg = 'Non ho capito: «' + (alts[0] || '') + '»'; A.render();
+    return false;
   }
   acts.dpick = (el) => { const o = opts[+el.dataset.i]; A.closeSheet(); addDarts(o); };
   acts.dmic = () => {
@@ -136,9 +157,10 @@
   };
   acts.dmult = (el) => { const v = +el.dataset.v; mult = mult === v ? 1 : v; A.render(); };
   acts.dpad = () => { A.data.settings.pad = !A.data.settings.pad; A.persist(); A.render(); };
-  acts.dslot = (el) => { const i = +el.dataset.i; if (i >= pending.length) return; clearTimeout(confirmT); confirmT = 0; pending = pending.slice(0, i); A.render(); };
+  acts.dslot = (el) => { const i = +el.dataset.i; if (i >= pending.length) return; unbind(); clearTimeout(confirmT); confirmT = 0; pending = pending.slice(0, i); A.render(); };
   // ⌫: un tiro alla volta, anche dentro i turni già registrati
   acts.dback = () => {
+    unbind();
     clearTimeout(confirmT); confirmT = 0; mult = 1; msg = '';
     if (pending.length) pending = pending.slice(0, -1);
     else if (s.turns.length) { const t = s.turns.pop(); refresh(); pending = t.darts.slice(0, -1); A.persist(); }

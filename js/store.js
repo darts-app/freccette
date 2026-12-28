@@ -10,7 +10,9 @@
     try {
       const d = JSON.parse(ls.getItem(KEY));
       if (d && d.v === 1) return Object.assign(fresh(), d, { settings: Object.assign(fresh().settings, d.settings) });
-    } catch (e) { /* dati rovinati: si riparte */ }
+    } catch (e) {                                            // dati rovinati: si riparte, ma se ne tiene una copia
+      try { ls.setItem(KEY + '.rotto', ls.getItem(KEY)); } catch (e2) { /* niente */ }
+    }
     return fresh();
   }
   function save(ls, data) { try { ls.setItem(KEY, JSON.stringify(data)); return true; } catch (e) { return false; } }

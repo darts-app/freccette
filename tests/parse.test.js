@@ -194,6 +194,16 @@
   T.eq(H(['20 20'], { '20 2 0': 300, '20 20': 50 }), 'ok:20 2 0', 'provvisorio «20 2 0» fermo poi «20 20» = 20 2 0');
   T.eq(H(['20 20'], { '20 2 0': 80, '20 20': 50 }), 'partial:20 20', 'staccato solo 80 ms = 20 20');
   T.eq(H(['13'], { '1 3': 400, '13': 50 }, ctx(2)), 'partial:13', '«1 3» staccato non divide il 13 (solo 10 e 20)');
+  // 0.7.1: se dividere darebbe troppi tiri («20 1 1 8»), vale il numero intero
+  T.eq(H(['triplo 20 1 18'], { 'triplo 20 1': 200, 'triplo 20 1 1': 250 }), 'ok:T20 1 18', '«1» poi «18» al terzo tiro = 18');
+  T.eq(H(['19'], { '1': 300 }, ctx(1)), 'ok:19', 'manca 1 tiro: «1» poi «19» = 19');
+  T.group('chiacchiere e ripensamenti');
+  T.eq(P('ho preso due birre fresche'), 'none', 'chiacchiere: niente tiri');
+  T.eq(P('annulla la prenotazione del ristorante'), 'none', '«annulla» dentro un discorso non è un comando');
+  T.eq(P('annulla'), 'cmd:undo', '«annulla» da solo');
+  T.eq(P('allora ho fatto venti e poi cinque'), 'partial:20 5', 'parole di contorno: i tiri valgono');
+  T.eq(Q(['ho due birre fresche'], ['due', 'ho due']), 'none', 'il provvisorio «due» non resta se erano chiacchiere');
+  T.eq(Q(['20 triplo 5'], ['20', '20 3', '20 3 5']), 'partial:20 T5', 'Safari cambia «3» in «triplo»: vale l\'ultimo testo');
   T.eq(P('111', ctx(2)), 'ambiguous:1 11|11 1', 'mancano 2 tiri: «111» chiede');
   T.eq(P(['111', '1 1 1']), 'ok:1 1 1', '«111 | 1 1 1»');
 })();
