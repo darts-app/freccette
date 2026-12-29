@@ -46,6 +46,7 @@
       b + '<circle class="pulse" cx="72" cy="102" r="6" fill="none" stroke="#32D74B" stroke-width="1.5"/>' + stuck(72, 102, 1) + stuck(116, 140, 2) + stuck(146, 96, 3) + '</svg>';
     return ART;
   }
+  let still = false;
   D.views.gioca = function () {
     const d = A.data, cur = D.store.current(d);
     let h = top('Darts', false, true);
@@ -56,14 +57,15 @@
     const hero = (m, label, extra, act, icon, btn) => `<div class="hero"><div class="head"><div class="stack">${m.cfg.players.slice(0, 3).map((p) => A.avatar(p, 'l')).join('')}</div>
       <div class="t"><span class="t-label">${label}</span><span class="t-body">${names(m.cfg.players)}</span><span class="t-meta">${extra}</span></div>${act === 'resume' ? `<button class="bin" data-act="dropm" data-id="${m.id}" aria-label="Elimina la partita">${D.icon('bin')}</button>` : `<button class="bin" data-act="lastoff" data-id="${m.id}" aria-label="Togli l'ultima partita">${D.icon('bin')}</button>`}</div>
       <button class="btn" data-act="${act}" data-id="${m.id}">${D.icon(icon)}${btn}</button></div>`;
+    // nessuna partita in corso: bersaglio con le freccette che arrivano (0.10.1); più piccolo se sotto c'è la rivincita, fermo se si tocca «Cambia»
+    if (!cur) h += `<div class="art ${last ? 's' : ''} ${still ? 'still' : ''}">${art()}</div>` + (last ? '' : '<div class="empty-t"><b>Pronto a lanciare?</b><span>Scegli chi gioca e detta i tiri.</span></div>');
+    still = false;
     if (cur) h += hero(cur, 'Partita in corso', score(cur), 'resume', 'play', 'Riprendi');
     else if (last) h += hero(last, 'Ultima partita · ' + ago(last.created), title(last), 'rematch', 'replay', 'Rivincita');
     // i numeri di un giocatore (prima chi ha giocato di più); «Cambia» passa al prossimo
     const ss = d.players.map((p) => ({ p: p, s: D.stats.forPlayer(d.matches, p.id) })).filter((x) => x.s.darts).sort((a, b) => b.s.matches - a.s.matches);
-    const empty = !cur && !last0 && !ss.length;
-    if (empty) h += `<div class="art">${art()}</div><div class="empty-t"><b>Pronto a lanciare?</b><span>Scegli chi gioca e detta i tiri.</span></div>`;
     h += `<button class="btn ${cur || last ? 'ghost' : 'big'}" data-act="nuova">${D.icon('plus')}Nuova partita</button>`;
-    if (empty) h += `<p class="say"><q>${QUOTE}</q></p>`;
+    if (!cur && !last) h += `<p class="say"><q>${QUOTE}</q></p>`;
     if (ss.length) {
       const x = ss[(A.statIdx || 0) % ss.length], tile = (v, l) => `<div class="tile"><b class="num">${v}</b><span>${l}</span></div>`;
       h += `<div class="rowhead"><span class="t-label">I numeri di ${esc(x.p.name)}</span>${ss.length > 1 ? '<button class="link" data-act="statnext">Cambia</button>' : ''}</div>
@@ -78,7 +80,7 @@
   acts.lastdel = (el) => { A.data.matches = A.data.matches.filter((y) => y.id !== el.dataset.id); A.persist(); A.closeSheet(); A.render(); A.toast('Partita eliminata'); };
   acts.resume = (el) => D.play.open(el.dataset.id);
   acts.rematch = (el) => { const mm = A.data.matches.find((x) => x.id === el.dataset.id); if (mm) D.play.create(D.play.rematchCfg(mm.cfg)); };
-  acts.statnext = () => { A.statIdx = (A.statIdx || 0) + 1; A.render(); };
+  acts.statnext = () => { A.statIdx = (A.statIdx || 0) + 1; still = true; A.render(); };
   acts.nuova = () => A.go('nuova');
 
   /* ---------- Nuova partita: chi gioca → regole → voce → Inizia ---------- */

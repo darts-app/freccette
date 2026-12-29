@@ -115,12 +115,14 @@ h2 { margin: 10px 0 0; font-size: 15px; color: var(--muted); font-weight: 700; }
 /* Gioca vuota: bersaglio e 3 freccette che arrivano una dopo l'altra (una volta sola, poi ferme) */
 .art { display: flex; justify-content: center; margin: 4px 0 -4px; }
 .art svg { display: block; overflow: visible; }
+.art.s svg { width: 180px; height: 180px; }
 .art .fly { animation: fly .55s cubic-bezier(.2,.8,.3,1) both; }
 .art .d2 .fly { animation-delay: .35s; } .art .d3 .fly { animation-delay: .7s; }
 @keyframes fly { 0% { transform: translate(-150px, 0); opacity: 0; } 70% { transform: translate(2px, 0); opacity: 1; } 85% { transform: translate(-1px, 0); } 100% { transform: translate(0, 0); opacity: 1; } }
-.art .pulse { opacity: 0; transform-origin: center; transform-box: fill-box; animation: pulse 2.4s ease-out 1.2s infinite; }
-@keyframes pulse { 0% { opacity: .5; transform: scale(1); } 100% { opacity: 0; transform: scale(1.6); } }
+.art .pulse { opacity: 0; transform-origin: center; transform-box: fill-box; animation: artpulse 2.4s ease-out 1.2s infinite; }
+@keyframes artpulse { 0% { opacity: .5; transform: scale(1); } 100% { opacity: 0; transform: scale(1.6); } }
 @media (prefers-reduced-motion: reduce) { .art .fly, .art .pulse { animation: none; } }
+.art.still .fly { animation: none; }
 .empty-t { text-align: center; display: flex; flex-direction: column; gap: 4px; }
 .empty-t b { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
 .empty-t span { color: var(--muted); font-size: 14px; }
