@@ -34,9 +34,11 @@
   const set = (t) => t.split(' ').reduce((o, w) => { o[w] = 1; return o; }, {});
   // parole che si dicono insieme ai tiri, esclamazioni comprese: non contano come chiacchiere e non separano i numeri
   const FILL = set('per favore e ed poi allora ok okay ho ha fatto preso punti il la un a ah eh oh uh ehm mah beh boh si no ecco quindi dai vai ' +
-    'che sfiga cazzo merda culo mannaggia porca miseria madonna dio peccato bene male bello bella grande bravo brava bravissimo bravissima forza ottimo perfetto');
+    'che sfiga cazzo merda culo mannaggia porca miseria madonna dio peccato bene male bello bella grande bravo brava bravissimo bravissima forza ottimo perfetto aspetta scusa scusate anzi');
   // un numero subito dopo queste parole fa parte del discorso («in tre», «alle nove», «mancano 81»), non è un tiro
-  const TALK = set('in alle dalle le di da con tra fra ogni siamo ai agli altri altre ultimi ultime ore manca mancano resta restano rimane rimangono');
+  const TALK = set('in alle dalle delle nelle sulle verso le di da con tra fra ogni siamo ai agli altri altre ultimi ultime ore manca mancano resta restano rimane rimangono');
+  const VERB = set('un una il la lo tu stato stata bravo brava bravissimo bravissima grande bello bella forte pronto pronta sicuro sicura');   // «sei bravo»: è il verbo, non il 6 (0.10.0)
+  const WOW = set('un che bel al nel');                      // «che centro!», «al centro»: non è un bull
   const TALK2 = { a: 1, per: 1 };                            // «due a uno»: solo se nella frase ci sono già altre chiacchiere
 
   function words(text) {
@@ -102,6 +104,7 @@
       if (x === '50') { out.push({ t: 'g', op: [{ v: [5, 0], p: 0 }], raw: x }); continue; }   // «50» in cifre = 5 e fuori
       if (v === 0 || okNum(v)) {
         const tk = { t: 'n', v: v, word: x in NUM };
+        if (x === 'sei' && VERB[nx] && !(w[i + 2] in NUM) && !afterM) tk.verb = 1;
         out.push(tk); continue;
       }
       // cifre attaccate: prima in 2 numeri («2016» = 20 e 16), se no in 3 («666» = 6, 6, 6).
@@ -129,6 +132,7 @@
       const nx = one1[i + 1], pv = one1[i - 1];
       if (x.t === 'm' && nx && nx.t === 'x') return { t: 'x' };                                     // «d'accordo», «un libro bello»
       if (x.soft && !(nx && (nx.t === 'n' || nx.t === 'g') && nx.v !== 0)) return { t: 'x' };
+      if (x.verb || (x.t === 'bull' && WOW[x.prev])) return { t: 'x' };
       if (isDart(x) && TALK[x.prev] && !(pv && pv.t === 'm')) return { t: 'x' };
       return x;
     });
@@ -149,7 +153,7 @@
     runs.forEach((r) => {
       const n = r.tk.filter(isDart).length;
       const d = r.tk[r.tk.length - 1], plain = r.tk.length === 1 || (r.tk.length === 2 && r.tk[0].soft);   // un numero solo, senza un vero doppio o triplo
-      if (plain && n === 1 && d.t !== 'bull' && (d.t === 'miss' || r.end < tk.length - 1 || noise >= 3)) return;
+      if (plain && n === 1) return;                          // 0.10.0: un numero solo vale se non c'è nessuna parola estranea («ne ho bevute due», «dammi il cinque»)
       if ((n || r.end === tk.length - 1) && n >= bestN) { best = r; bestN = n; }
     });
     // «20 triplo»: il numero deve ancora arrivare, non sono chiacchiere
@@ -346,5 +350,7 @@
     // (fino alla 0.5.3 qui un numero in cifre si divideva da solo: «20 13» → 20 1 3. Tolto: un numero detto resta quel numero)
     return { kind: 'partial', darts: partial };
   }
-  D.parse = { words, tokens, readings, parse, choose };
+  // solo le parole dei tiri, per lo schermo: «dai Marco triplo venti» → «triplo 20»
+  const clean = (text) => { const t = tokens(text); return t.chat ? '' : toText(t).replace(/ +/g, ' ').trim(); };
+  D.parse = { clean, words, tokens, readings, parse, choose };
 })(globalThis.D = globalThis.D || {});

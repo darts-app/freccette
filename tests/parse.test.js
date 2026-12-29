@@ -256,4 +256,10 @@
   T.eq(H(['Triplo 200'], { 'Triplo venti': 400 }), 'partial:T20 0', '«venti» a parole = 20 e 0');
   const Dn = (() => { const m = ['20']; m.hold = { '20': 400 }; return D.parse.choose(['200'], ctx(3), m); })();
   T.eq(Dn.options.map(S), ['2 0 0', '20 0'], 'le due scelte proposte');
+  T.group('solo numeri delle freccette (0.10.0)');
+  ['ne ho bevute due', 'ne ho bevuti tre', 'sei bravo', 'sei un grande', 'dammi il cinque', 'prendi la numero otto', 'il treno delle dieci e venti',
+    'che centro', 'un centro perfetto', 'ho visto venti persone', 'costa venti euro'].forEach((t) => T.eq(P(t), 'none', '«' + t + '»: chiacchiere'));
+  [['sei', 'partial:6'], ['sei sei sei', 'ok:6 6 6'], ['triplo sei', 'partial:T6'], ['sei un cinque', 'partial:6 5'], ['ho fatto centro', 'partial:Bull'], ['no aspetta diciannove', 'partial:19'],
+    ['bella triplo venti', 'partial:T20'], ['Marco dai triplo venti', 'partial:T20'], [['boh 20', 'Triplo 20'], 'partial:T20']].forEach((c) => T.eq(P(c[0]), c[1], '«' + c[0] + '»: tiri'));
+  T.eq(['dai Marco triplo venti', 'ne ho bevute due', '20 0', 'triplo', 'che bella serata'].map(D.parse.clean), ['triplo 20', '', '20 0', 'triplo', ''], 'sullo schermo solo i tiri');
 })();

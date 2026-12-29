@@ -101,6 +101,8 @@
       onError: (err) => { if (err === 'not-allowed' || err === 'service-not-allowed') { vstate = 'denied'; A.render(); } },
     });
   }
+  // sullo schermo solo le parole dei tiri: il resto non si legge e non si vede (0.10.0; nel registro voce resta tutto)
+  const shown = (alts) => { const t = D.parse.clean(alts[0] || ''); return t && '«' + t + '»'; };
   function read(alts, pend, more, interim) {
     const base = st.rem[st.cur], op = opened();
     return D.parse.choose(alts, {
@@ -127,18 +129,17 @@
     }
     // «due…» che diventa «due birre fresche»: erano chiacchiere, si toglie il tiro (e torna il turno che si stava correggendo)
     if (r.chat) {
-      if (final) msg = 'Ignorato: «' + (alts[0] || '') + '»';
       if (mine) { const fb = fixBack; if (final) unbind(); else uN = 0; setPending(fb || pend); if (fb) { clearTimeout(confirmT); confirmT = 0; fixing = true; fixBack = null; uKey = ''; gone[key] = 1; A.render(); } } else if (final) A.render();
       return false;
     }
     if (!final && r.kind !== 'ok' && r.kind !== 'partial') {
-      if (!mine && !confirmT) { msg = 'Sento: «' + (alts[0] || '') + '»…'; A.render(); }   // si vede che ascolta anche prima di capire
+      if (!mine && !confirmT && shown(alts)) { msg = 'Sento: ' + shown(alts) + '…'; A.render(); }   // si vede che ascolta anche prima di capire
       return false;
     }
     if (confirmT && !mine) return false;                   // turno già pieno: si aspetta la conferma
     if (r.kind === 'ok' || r.kind === 'partial') {
       const nd = pend.concat(r.darts), same = mine && nd.map(B.label).join() === pending.map(B.label).join();
-      msg = '«' + (alts[0] || '') + '»';
+      msg = shown(alts);
       if (same) { if (final) unbind(); A.render(); return confirmT ? 'full' : true; }
       if (nd.length > pending.length || !mine) D.voice.beep(true);   // un bip per tiro, non per ogni correzione di Safari
       // frase ancora aperta: resta legata ai suoi tiri; frase finale: i tiri restano e la frase si chiude
@@ -153,7 +154,8 @@
       return false;
     }
     if (mine) { unbind(); return false; }                    // frase già segnata in parte: si tiene quello che c'è
-    D.voice.beep(false); msg = 'Non ho capito: «' + (alts[0] || '') + '»'; A.render();
+    if (!shown(alts)) return false;                          // nessuna parola delle freccette: silenzio, niente bip né scritte
+    D.voice.beep(false); msg = 'Non ho capito: ' + shown(alts); A.render();
     return false;
   }
   acts.pick = (el) => { const o = opts[+el.dataset.i]; A.closeSheet(); addDarts(o); };

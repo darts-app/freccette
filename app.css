@@ -313,7 +313,10 @@ i.w { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-r
 .rank th.by { color: var(--accent); }
 .sortb { display: flex; align-items: center; gap: 5px; padding: 6px 0 6px 12px; color: var(--accent); font-size: 13px; font-weight: 600; } .sortb svg.i { width: 16px; height: 16px; }
 .opts { display: flex; flex-direction: column; } .opts button { display: flex; justify-content: space-between; align-items: center; min-height: 46px; text-align: left; } .opts button + button { border-top: 1px solid var(--line); }
-.opts .on { color: var(--accent); font-weight: 700; }
+.opts.scroll { max-height: 40vh; overflow-y: auto; } .tools { display: flex; gap: 6px; }
+.who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tick { flex: none; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--faint); display: grid; place-items: center; } .tick.on { background: var(--accent); box-shadow: none; color: var(--ink) !important; } .tick svg.i { width: 15px; height: 15px; stroke-width: 3; }
+.opts > .on { color: var(--accent); font-weight: 700; }
 
 /* cestino (partita in corso) e «Sblocca» accanto al microfono */
 .bin { flex: none; width: 40px; height: 40px; display: grid; place-items: center; color: var(--faint); } .bin svg.i { width: 19px; height: 19px; }

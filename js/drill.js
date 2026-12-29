@@ -99,6 +99,7 @@
   // voce in diretta come in partita: uKey = frase che sta riempiendo il turno, uN = quanti tiri sono suoi, gone = frasi chiuse
   let uKey = '', uN = 0, gone = {};
   const unbind = () => { if (uKey) gone[uKey] = 1; uKey = ''; uN = 0; };
+  const shown = (alts) => { const t = D.parse.clean(alts[0] || ''); return t && '«' + t + '»'; };
   function read(alts, pend, more) {
     const x = dr();
     return D.parse.choose(alts, {
@@ -116,10 +117,10 @@
     const pend = mine ? pending.slice(0, pending.length - uN) : pending;
     const r = read(alts, pend, more);
     if (r.kind === 'cmd') { D.voice.beep(true); acts.dback(); if (key) gone[key] = 1; return true; }
-    if (r.chat) { if (mine) { setPending(pend, VOICE_MS); if (final) unbind(); else uN = 0; } if (final) { msg = 'Ignorato: «' + (alts[0] || '') + '»'; A.render(); } return false; }
+    if (r.chat) { if (mine) { setPending(pend, VOICE_MS); if (final) unbind(); else uN = 0; } return false; }
     if (r.kind === 'ok' || r.kind === 'partial') {
       const nd = pend.concat(r.darts), same = mine && nd.map(B.label).join() === pending.map(B.label).join();
-      msg = '«' + (alts[0] || '') + '»';
+      msg = shown(alts);
       if (!same) {
         if (nd.length > pending.length || !mine) D.voice.beep(true);
         setPending(nd, VOICE_MS);
@@ -128,7 +129,7 @@
       if (same) A.render();
       return confirmT ? 'full' : true;
     }
-    if (!final) { if (!mine) { msg = 'Sento: «' + (alts[0] || '') + '»…'; A.render(); } return false; }
+    if (!final) { if (!mine && shown(alts)) { msg = 'Sento: ' + shown(alts) + '…'; A.render(); } return false; }
     if (r.kind === 'ambiguous') {
       if (mine) { unbind(); setPending(pend, VOICE_MS); }
       D.voice.beep(true); opts = r.options;
@@ -136,7 +137,8 @@
       return false;
     }
     if (mine) { unbind(); return false; }                    // frase già segnata in parte: si tiene quello che c'è
-    D.voice.beep(false); msg = 'Non ho capito: «' + (alts[0] || '') + '»'; A.render();
+    if (!shown(alts)) return false;                          // nessuna parola delle freccette: silenzio, niente bip né scritte
+    D.voice.beep(false); msg = 'Non ho capito: ' + shown(alts); A.render();
     return false;
   }
   acts.dpick = (el) => { const o = opts[+el.dataset.i]; A.closeSheet(); addDarts(o); };

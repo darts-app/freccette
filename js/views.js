@@ -52,15 +52,15 @@
     if (!d.players.length && !d.matches.length) h += `<button class="card bk" data-act="restore"><b>Hai reinstallato l'app?</b><span>Tocca per ripristinare il backup</span></button>`;
     else if (d.matches.some((m) => m.done) && Date.now() - (d.backupAt || 0) > 7 * DAY) h += `<button class="card bk" data-act="backup"><b>Salva il backup</b><span>L'ultimo ha più di 7 giorni</span></button>`;
     // in evidenza: la partita in corso, se no la rivincita dell'ultima finita
-    const last = d.matches.slice().reverse().find((x) => x.done);
+    const last0 = d.matches.slice().reverse().find((x) => x.done), last = last0 && !last0.off ? last0 : null;   // off = tolta dalla Home
     const hero = (m, label, extra, act, icon, btn) => `<div class="hero"><div class="head"><div class="stack">${m.cfg.players.slice(0, 3).map((p) => A.avatar(p, 'l')).join('')}</div>
-      <div class="t"><span class="t-label">${label}</span><span class="t-body">${names(m.cfg.players)}</span><span class="t-meta">${extra}</span></div>${act === 'resume' ? `<button class="bin" data-act="dropm" data-id="${m.id}" aria-label="Elimina la partita">${D.icon('bin')}</button>` : ''}</div>
+      <div class="t"><span class="t-label">${label}</span><span class="t-body">${names(m.cfg.players)}</span><span class="t-meta">${extra}</span></div>${act === 'resume' ? `<button class="bin" data-act="dropm" data-id="${m.id}" aria-label="Elimina la partita">${D.icon('bin')}</button>` : `<button class="bin" data-act="lastoff" data-id="${m.id}" aria-label="Togli l'ultima partita">${D.icon('bin')}</button>`}</div>
       <button class="btn" data-act="${act}" data-id="${m.id}">${D.icon(icon)}${btn}</button></div>`;
     if (cur) h += hero(cur, 'Partita in corso', score(cur), 'resume', 'play', 'Riprendi');
     else if (last) h += hero(last, 'Ultima partita · ' + ago(last.created), title(last), 'rematch', 'replay', 'Rivincita');
     // i numeri di un giocatore (prima chi ha giocato di più); «Cambia» passa al prossimo
     const ss = d.players.map((p) => ({ p: p, s: D.stats.forPlayer(d.matches, p.id) })).filter((x) => x.s.darts).sort((a, b) => b.s.matches - a.s.matches);
-    const empty = !cur && !last && !ss.length;
+    const empty = !cur && !last0 && !ss.length;
     if (empty) h += `<div class="art">${art()}</div><div class="empty-t"><b>Pronto a lanciare?</b><span>Scegli chi gioca e detta i tiri.</span></div>`;
     h += `<button class="btn ${cur || last ? 'ghost' : 'big'}" data-act="nuova">${D.icon('plus')}Nuova partita</button>`;
     if (empty) h += `<p class="say"><q>${QUOTE}</q></p>`;
@@ -71,6 +71,11 @@
     }
     return h;
   };
+  // cestino sull'ultima partita: di solito basta toglierla dalla Home, le statistiche restano
+  acts.lastoff = (el) => A.sheet(`<b class="stitle">Ultima partita</b><p class="sub">Se la togli dalla Home resta nello Storico e nelle statistiche. Se la elimini sparisce anche da lì e non si recupera.</p>
+    <button class="btn" data-act="lasthide" data-id="${el.dataset.id}">Togli dalla Home</button><button class="btn ghost danger" data-act="lastdel" data-id="${el.dataset.id}">Elimina del tutto</button><button class="btn ghost" data-act="sheetx">Annulla</button>`);
+  acts.lasthide = (el) => { const x = A.data.matches.find((y) => y.id === el.dataset.id); if (x) x.off = true; A.persist(); A.closeSheet(); A.render(); };
+  acts.lastdel = (el) => { A.data.matches = A.data.matches.filter((y) => y.id !== el.dataset.id); A.persist(); A.closeSheet(); A.render(); A.toast('Partita eliminata'); };
   acts.resume = (el) => D.play.open(el.dataset.id);
   acts.rematch = (el) => { const mm = A.data.matches.find((x) => x.id === el.dataset.id); if (mm) D.play.create(D.play.rematchCfg(mm.cfg)); };
   acts.statnext = () => { A.statIdx = (A.statIdx || 0) + 1; A.render(); };
@@ -203,7 +208,7 @@
   const some = (k) => (x) => x[k] || null, played = (k) => (x) => (x.darts ? x[k] : null);
   const RANK = [
     { k: 'avg', col: 'Media', name: 'Media (average)', v: played('avg'), t: (x) => num(x.avg) },
-    { k: 'f9', col: 'Prime 9', name: 'Media prime 9 freccette', v: (x) => (x.f9d ? x.f9 : null), t: (x) => num(x.f9) },
+    { k: 'n', col: 'Partite', name: 'Partite giocate', v: (x) => x.trend.length || null, t: (x) => x.trend.length },   // quelle in cui ha tirato, su cui è fatta la media
     { k: 'dbl', col: 'Doppi', name: 'Percentuale sui doppi', v: (x) => (x.dblTry ? x.dblHit / x.dblTry : null), t: (x) => x.dblPct + '%' },
     { k: 'out', col: 'Chius.', name: 'Chiusura più alta', v: some('hiOut'), t: (x) => x.hiOut },
     { k: 't180', col: '180', name: 'Numero di 180', v: played('t180'), t: (x) => x.t180 },
@@ -216,19 +221,22 @@
     let h = top('Statistiche');
     // si parte sempre dalla media; l'ordine scelto dura finché l'app resta aperta
     const by = RANK.find((c) => c.k === A.statBy) || RANK[0], less = (x, y, c) => (c.low ? x - y : y - x);
-    const rows = A.data.players.map((p) => ({ p: p, s: D.stats.forPlayer(A.data.matches, p.id) })).sort((a, b) => {
+    const all = A.data.players.map((p) => ({ p: p, s: D.stats.forPlayer(A.data.matches, p.id) }));
+    const rows = all.filter((r) => !hidden(r)).sort((a, b) => {
       const x = by.v(a.s), y = by.v(b.s);
       return x === null || y === null ? (x === null) - (y === null) || b.s.avg - a.s.avg : less(x, y, by) || b.s.avg - a.s.avg;
     });
-    if (!rows.length) return h + '<p class="muted">Le statistiche compaiono dopo la prima partita.</p>';
+    const eye = `<button class="sortb" data-act="statshow" aria-label="Scegli chi mostrare">${D.icon('eye')}${rows.length < all.length ? rows.length + ' di ' + all.length : 'Tutti'}</button>`;
+    if (!all.some((r) => r.s.darts)) return h + '<p class="muted">Le statistiche compaiono dopo la prima partita.</p>';
+    if (!rows.length) return h + `<div class="ghead"><span class="t-label">Giocatori</span>${eye}</div><p class="muted">Hai nascosto tutti i giocatori.</p>`;
     const sel = rows.find((r) => r.p.id === A.statP) || rows[0], s = sel.s;
     const group = (label, inner, right) => `<section class="group"><div class="ghead"><span class="t-label">${label}</span>${right || ''}</div>${inner}</section>`;
     const cols = RANK.slice(0, 5);
     if (cols.indexOf(by) < 0) cols[4] = by;                  // la voce scelta si vede sempre
     const tops = cols.map((c) => rows.map((r) => c.v(r.s)).filter((v) => v).sort((x, y) => less(x, y, c))[0]);
-    h += group('Tutti i giocatori', `<div class="list"><table class="rank"><tr><th></th>${cols.map((c) => `<th class="${c === by ? 'by' : ''}">${c.col}</th>`).join('')}</tr>` + rows.map((r) => `<tr class="${r === sel ? 'on' : ''}" data-act="statp" data-id="${r.p.id}" role="button"><td><span class="who">${A.avatar(r.p, 'xs')}<span>${esc(r.p.name)}</span></span></td>` +
+    h += group('Giocatori', `<div class="list"><table class="rank"><tr><th></th>${cols.map((c) => `<th class="${c === by ? 'by' : ''}">${c.col}</th>`).join('')}</tr>` + rows.map((r) => `<tr class="${r === sel ? 'on' : ''}" data-act="statp" data-id="${r.p.id}" role="button"><td><span class="who">${A.avatar(r.p, 'xs')}<span>${esc(r.p.name)}</span></span></td>` +
       cols.map((c, i) => { const v = c.v(r.s); return `<td class="num ${v && v === tops[i] ? 'hi' : ''}">${v === null ? '–' : c.t(r.s)}</td>`; }).join('') + '</tr>').join('') + '</table></div>',
-    `<button class="sortb" data-act="statsort" aria-label="Cambia ordine">${D.icon('sort')}${by.col === 'Chius.' ? 'Chiusura' : by.k === 'leg' ? 'Leg più corta' : by.col}</button>`);
+    `<span class="tools">${eye}<button class="sortb" data-act="statsort" aria-label="Cambia ordine">${D.icon('sort')}${by.col === 'Chius.' ? 'Chiusura' : by.k === 'leg' ? 'Leg più corta' : by.col}</button></span>`);
     const tile = (v, l) => `<div class="tile"><b class="num">${v}</b><span>${l}</span></div>`;
     const list = (rs) => '<div class="list"><table class="cmp one">' + rs.map((r) => `<tr><th>${r[0]}</th><td class="num">${r[1] || '–'}</td></tr>`).join('') + '</table></div>';
     const rec = records(sel.p);
@@ -236,13 +244,24 @@
     else {
       h += group('I numeri di ' + esc(sel.p.name), `<div class="tiles">${tile(num(s.avg), 'media')}${tile(s.dblTry ? s.dblPct + '%' : '–', 'sui doppi')}${tile(s.hiOut || '–', 'chiusura top')}</div>`);
       h += group('Media per partita', chart(s.trend));
-      h += group('Media e chiusure', list([['Prime 9 freccette', s.f9d ? num(s.f9) : ''], ['Doppi centrati', s.dblTry ? s.dblHit + ' su ' + s.dblTry : ''], ['Chiusura più alta', s.hiOut], ['Leg più corta', s.bestLeg ? s.bestLeg + ' frecce' : '']]));
+      h += group('Media e chiusure', list([['Partite giocate', s.trend.length], ['Doppi centrati', s.dblTry ? s.dblHit + ' su ' + s.dblTry : ''], ['Chiusura più alta', s.hiOut], ['Leg più corta', s.bestLeg ? s.bestLeg + ' frecce' : '']]));
       h += group('Punteggi dei turni', list([['Turno migliore', s.top], ['180', s.t180], ['140–179', s.t140], ['100–139', s.t100], ['60–99', s.t60], ['Sballi', s.busts], ['Freccette tirate', s.darts]]));
     }
     if (rec) h += group('Record in allenamento', rec);
     return h;
   };
   acts.statp = (el) => { A.statP = el.dataset.id; A.render(); };
+  // chi si vede nella classifica: scelta salvata nel telefono; chi è nascosto non perde niente
+  const hidden = (r) => A.data.settings.statHide.indexOf(r.p.id) >= 0 || (A.data.settings.statEmpty === 'hide' && !r.s.darts);
+  acts.statshow = () => {
+    const st = A.data.settings, tick = (on) => `<i class="tick ${on ? 'on' : ''}">${on ? D.icon('check') : ''}</i>`;
+    const rs = A.data.players.map((p) => ({ p: p, n: D.stats.forPlayer(A.data.matches, p.id).trend.length })).filter((r) => r.n || st.statEmpty !== 'hide');
+    A.sheet(`<b class="stitle">Chi mostrare</b><div class="opts"><button data-act="statempty"><span>Nascondi chi non ha partite</span>${tick(st.statEmpty === 'hide')}</button></div><span class="t-label">Giocatori in classifica</span><div class="opts scroll">` +
+      rs.map((r) => `<button data-act="stattog" data-id="${r.p.id}"><span class="who">${A.avatar(r.p, 'xs')}<span>${esc(r.p.name)}</span></span>${tick(st.statHide.indexOf(r.p.id) < 0)}</button>`).join('') + '</div><button class="btn" data-act="sheetx">Fatto</button>');
+  };
+  const again = () => { const y = (document.querySelector('.opts.scroll') || {}).scrollTop || 0; A.persist(); A.render(); acts.statshow(); document.querySelector('.opts.scroll').scrollTop = y; };
+  acts.statempty = () => { const st = A.data.settings; st.statEmpty = st.statEmpty === 'hide' ? 'show' : 'hide'; again(); };
+  acts.stattog = (el) => { const l = A.data.settings.statHide, i = l.indexOf(el.dataset.id); if (i >= 0) l.splice(i, 1); else l.push(el.dataset.id); again(); };
   acts.statsort = () => A.sheet('<b class="stitle">Ordina per</b><div class="opts">' + RANK.map((c) => `<button class="${c.k === (A.statBy || 'avg') ? 'on' : ''}" data-act="statby" data-k="${c.k}"><span>${c.name}</span>${c.k === (A.statBy || 'avg') ? D.icon('check') : ''}</button>`).join('') + '</div>');
   acts.statby = (el) => { A.statBy = el.dataset.k; A.closeSheet(); A.render(); };
 
