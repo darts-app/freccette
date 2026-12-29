@@ -85,9 +85,10 @@
     if (A.data.settings.listen === 'always') startVoice();
     A.render();
   }
-  function startVoice() {
+  function startVoice(cue) {
     if (!D.voice.supported()) { vstate = 'unsupported'; return; }
     D.voice.start({
+      cue: cue === true,
       mode: A.data.settings.listen,
       onResult: heard,
       fast: A.data.settings.fast === 'off' ? null : fast,
@@ -128,25 +129,26 @@
       return confirmT ? 'full' : true;
     }
     if (!final) return false;
-    if (mine) { unbind(); return false; }                    // frase già segnata in parte: si tiene quello che c'è
     if (r.kind === 'ambiguous') {
+      if (mine) { unbind(); setPending(pend, VOICE_MS); }
       D.voice.beep(true); opts = r.options;
       A.sheet('<b class="stitle">Cosa hai detto?</b>' + r.options.map((o, i) => `<button class="btn ghost" data-act="dpick" data-i="${i}">${o.map(B.label).join(' · ')}</button>`).join(''));
       return false;
     }
+    if (mine) { unbind(); return false; }                    // frase già segnata in parte: si tiene quello che c'è
     D.voice.beep(false); msg = 'Non ho capito: «' + (alts[0] || '') + '»'; A.render();
     return false;
   }
   acts.dpick = (el) => { const o = opts[+el.dataset.i]; A.closeSheet(); addDarts(o); };
   acts.dmic = () => {
     if (vstate === 'listening') { if (A.data.settings.listen === 'tap') D.voice.stop(); return; }
-    startVoice();
+    startVoice(true);
   };
   acts.dvmode = () => {
     const x = A.data.settings;
     x.listen = x.listen === 'always' ? 'tap' : 'always'; A.persist();
     D.voice.stop();
-    if (x.listen === 'always') startVoice();
+    if (x.listen === 'always') startVoice(true);
     A.toast(x.listen === 'always' ? 'Sempre in ascolto' : 'Un tocco');
     A.render();
   };

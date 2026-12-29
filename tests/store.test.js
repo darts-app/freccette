@@ -29,4 +29,14 @@
   T.ok(S.uid('p') !== S.uid('p'), 'id diversi');
   const bad = { d: { 'freccette.data.v1': '{rotto' }, getItem(k) { return k in this.d ? this.d[k] : null; }, setItem(k, v) { this.d[k] = v; } };
   T.eq([D.store.load(bad).matches.length, bad.d['freccette.data.v1.rotto']], [0, '{rotto'], 'dati rovinati: si riparte e resta una copia');
+  T.group('una partita alla volta');
+  const cfg = { start: 301, out: 'single', legs: 1, sets: 0, players: [{ id: 'p1', name: 'Anna' }] };
+  const win = [{ darts: [{ s: 20, m: 3 }, { s: 20, m: 3 }, { s: 20, m: 3 }] }, { darts: [{ s: 20, m: 3 }, { s: 20, m: 3 }, { s: 1, m: 1 }] }];
+  const mk = (id, turns) => ({ id: id, created: 1, cfg: cfg, turns: turns, done: false, winner: -1 });
+  const d1 = S.fresh(); d1.matches.push(mk('a', []), mk('b', win), mk('c', win.slice(0, 1)));
+  T.eq(S.tidy(d1), 2, 'sistemate due partite');
+  T.eq([d1.matches[0].closed, d1.matches[1].done, d1.matches[1].winner, S.current(d1).id], [true, true, 0, 'c'], 'vecchia chiusa, finita segnata finita, resta aperta solo l\'ultima');
+  T.eq([S.closeOpen(d1), S.current(d1), d1.matches.length], [1, null, 3], 'nuova partita: si chiude l\'ultima, non si cancella niente');
+  const d2 = S.fresh(); d2.matches.push(mk('a', []), Object.assign(mk('b', win), { done: true, winner: 0 }));
+  S.tidy(d2); T.eq(S.current(d2), null, 'dopo una partita finita niente «Riprendi» di una vecchia');
 })();

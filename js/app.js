@@ -1,7 +1,7 @@
 /* App freccette: dati, schermate, menu, finestrelle, backup, aggiornamenti. */
 (function (D) {
   'use strict';
-  const VERSION = '0.7.3';                                  // tenere uguale a VERSION in sw.js
+  const VERSION = '0.8.0';                                  // tenere uguale a VERSION in sw.js
   const $ = (id) => document.getElementById(id);
   const root = $('app'), body = document.body;
   const ls = (() => { try { return window.localStorage; } catch (e) { return { getItem() { return null; }, setItem() {} }; } })();
@@ -9,12 +9,13 @@
   D.esc = esc;
   D.views = {};                                             // nome → funzione che dà l'HTML
   D.acts = {};                                              // data-act → funzione(elemento)
+  const tidied = (d) => { if (D.store.tidy(d)) D.store.save(ls, d); return d; };
   let held = false, later = false, heldT = 0, drawn = false;
   const A = D.app = {
     VERSION: VERSION,
-    data: D.store.load(ls),
+    data: tidied(D.store.load(ls)),
     view: 'home',     // home (con menu) | nuova | partita | fine | giocatore | dettaglio | allenamento | allfine
-    tab: 'gioca',     // gioca | allena | giocatori | storico
+    tab: 'gioca',     // gioca | allena | statistiche | giocatori | storico
     sel: null,        // id del giocatore o della partita aperta
     wantReload: false,
     // memoria del telefono piena: si avvisa, se no la partita sparirebbe alla chiusura
@@ -28,9 +29,10 @@
     gioca: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/></svg>',
     giocatori: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.5 4.5 0 0 1 21 18.5"/></svg>',
     storico: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+    statistiche: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20v-6M12 20V5M17 20v-10"/></svg>',
     allena: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>',
   };
-  const TABS = [{ k: 'gioca', name: 'Gioca' }, { k: 'allena', name: 'Allenamento' }, { k: 'giocatori', name: 'Giocatori' }, { k: 'storico', name: 'Storico' }];
+  const TABS = [{ k: 'gioca', name: 'Gioca' }, { k: 'allena', name: 'Allenamento' }, { k: 'statistiche', name: 'Statistiche' }, { k: 'giocatori', name: 'Giocatori' }, { k: 'storico', name: 'Storico' }];
 
   function render() {
     drawn = true;
@@ -160,6 +162,7 @@
     rd.onload = () => {
       try {
         const r = D.store.importJSON(A.data, rd.result);
+        D.store.tidy(A.data);
         A.persist(); render();
         A.confirm(`Importati: ${r.players} giocatori, ${r.matches} partite e ${r.trainings} allenamenti.`, 'Ok', null);
       } catch (err) { A.confirm('Questo file non è un backup delle freccette.', 'Ok', null); }

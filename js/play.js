@@ -24,6 +24,7 @@
   const clearT = () => { clearTimeout(confirmT); confirmT = 0; clearTimeout(botT); botT = 0; };
 
   function create(cfg) {
+    D.store.closeOpen(A.data);                               // mai due partite aperte insieme
     const mt = { id: D.store.uid('m'), created: Date.now(), cfg: cfg, turns: [], done: false, winner: -1 };
     A.data.matches.push(mt); A.persist();
     open(mt.id);
@@ -89,9 +90,10 @@
   function lastP(s) { for (let i = s.legs.length - 1; i >= 0; i--) { const t = s.legs[i].turns; if (t.length) return t[t.length - 1].p; } return -1; }
 
   /* ---------- Voce ---------- */
-  function startVoice() {
+  function startVoice(cue) {
     if (!D.voice.supported()) { vstate = 'unsupported'; return; }
     D.voice.start({
+      cue: cue === true,                                     // microfono acceso dalla persona: suono di avvio
       mode: A.data.settings.listen,
       onResult: heard,
       fast: A.data.settings.fast === 'off' ? null : fast,
@@ -140,13 +142,14 @@
       if (key && !final) { if (uKey && uKey !== key) gone[uKey] = 1; if (fixing) fixBack = pending.slice(); uKey = key; uN = r.darts.length; } else unbind();
       return setPending(nd) ? 'full' : true;
     }
-    if (mine) { if (final) unbind(); return false; }        // frase già segnata in parte: si tiene quello che c'è
     if (r.kind === 'ambiguous') {
+      if (mine) { unbind(); setPending(pend); }              // i tiri provvisori di questa frase li sostituisce la scelta
       if (fixing) { pending = []; fixing = false; }
       D.voice.beep(true); opts = r.options;
       A.sheet('<b class="stitle">Cosa hai detto?</b>' + r.options.map((o, i) => `<button class="btn ghost" data-act="pick" data-i="${i}">${o.map(B.label).join(' · ')}</button>`).join(''));
       return false;
     }
+    if (mine) { unbind(); return false; }                    // frase già segnata in parte: si tiene quello che c'è
     D.voice.beep(false); msg = 'Non ho capito: «' + (alts[0] || '') + '»'; A.render();
     return false;
   }
@@ -154,14 +157,14 @@
   acts.mic = () => {
     if (busy) return;
     if (vstate === 'listening') { if (A.data.settings.listen === 'tap') D.voice.stop(); return; }
-    startVoice();
+    startVoice(true);
   };
   // voce in partita: «Un tocco» ↔ «Sempre in ascolto»
   acts.vmode = () => {
     const s = A.data.settings;
     s.listen = s.listen === 'always' ? 'tap' : 'always'; A.persist();
     D.voice.stop();
-    if (s.listen === 'always' && !busy && !who().bot) startVoice();
+    if (s.listen === 'always' && !busy && !who().bot) startVoice(true);
     A.toast(s.listen === 'always' ? 'Sempre in ascolto' : 'Un tocco');
     A.render();
   };
@@ -217,7 +220,8 @@
   acts.undo = acts.fix;
   acts.undoEnd = () => { if (!canReopen()) return; A.view = 'partita'; keepAwake(); acts.fix(); };
   acts.exit = () => {
-    if (fixing && pending.length) { m.turns.push({ darts: pending }); refresh(); m.done = st.done; m.winner = st.winner; A.persist(); }   // turno riaperto e non cambiato: torna com'era
+    // turno riaperto e non cambiato: torna com'era; turno pieno in attesa di conferma (anche quello che vince): si registra
+    if ((fixing || confirmT) && pending.length) { m.turns.push({ darts: pending }); refresh(); m.done = st.done; m.winner = st.winner; A.persist(); }
     clearT(); busy = false; pending = []; fixing = false; D.voice.stop(); sleepOk(); A.tab = 'gioca'; A.go('home');
   };
   acts.again = () => {
@@ -238,10 +242,13 @@
     if (document.visibilityState === 'hidden') saveFixing();
   });
   window.addEventListener('pagehide', saveFixing);
-  // app chiusa o in tasca durante «Correggi turno»: nel telefono resta salvato il turno intero
+  // app chiusa o in tasca durante «Correggi turno» o prima della conferma: nel telefono resta salvato il turno intero, e la partita finita se lo è
   function saveFixing() {
-    if (!fixing || !pending.length || !m) return;
-    m.turns.push({ darts: pending }); A.persist(); m.turns.pop();
+    if ((!fixing && !confirmT) || !pending.length || !m) return;
+    const d0 = m.done, w0 = m.winner;
+    m.turns.push({ darts: pending });
+    const s = G.replay(m.cfg, m.turns); m.done = s.done; m.winner = s.winner;
+    A.persist(); m.turns.pop(); m.done = d0; m.winner = w0;
   }
 
   /* ---------- Schermate ---------- */

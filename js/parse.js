@@ -105,9 +105,10 @@
         out.push(tk); continue;
       }
       // cifre attaccate: prima in 2 numeri («2016» = 20 e 16), se no in 3 («666» = 6, 6, 6).
-      // 3 cifre senza zeri («111», «123»): prima 3 tiri da una cifra, poi i 2 numeri (p = penalità: si preferisce la più bassa)
+      // 3 cifre («111», «123», «200»): prima 3 tiri da una cifra, poi i 2 numeri (p = penalità: si preferisce la più bassa).
+      // Anche con gli zeri (0.8.0): «triplo 2, 0, 0» Safari lo scrive «Triplo 200» e diventava T20 e 0
       let op = [];
-      if (/^[1-9]{3}$/.test(x)) op = [{ v: [+x[0], +x[1], +x[2]], p: 0 }].concat(splits(x, 2).map((v) => ({ v: v, p: 1 })));
+      if (/^[1-9]\d\d$/.test(x)) op = [{ v: [+x[0], +x[1], +x[2]], p: 0 }].concat(splits(x, 2).map((v) => ({ v: v, p: 1 })));
       else if (/^\d+$/.test(x)) op = (splits(x, 2).length ? splits(x, 2) : splits(x, 3)).map((v) => ({ v: v, p: 0 }));
       out.push(op.length ? { t: 'g', op: op, raw: x } : { t: 'bad' });
     }
@@ -224,23 +225,25 @@
   const WORDS = { 1: 'uno', 2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque', 6: 'sei', 7: 'sette', 8: 'otto', 9: 'nove', 0: 'zero' };
   function resplit(alts, more) {
     if (!alts.length) return alts;
-    const ms = {}, apart = {}, hold = (more && more.hold) || {};
+    const ms = {}, hold = (more && more.hold) || {};
     (more || []).concat(Object.keys(hold)).forEach((t) => {
       const tt = tokens(t), k = sigOf(tt), l = tt[tt.length - 1];
       // a parole («uno») è certo; in cifre («1») può essere un «13» a metà: deve restare almeno DIGIT_MS
       const h = Math.max(hold[t] || 0, l && l.word ? DIGIT_MS : 0);
       ms[k] = Math.max(ms[k] || 0, h);
-      if (h >= 200 || (l && l.word)) apart[toText(tt)] = 1;
     });
     // ipotesi di riserva scritta a parole («14» | «uno quattro»): nessuno scrive così «quattordici»
     const spelled = (a, b) => alts.slice(1).some((t) => (' ' + words(t).join(' ') + ' ').indexOf(' ' + WORDS[a] + ' ' + WORDS[b] + ' ') >= 0);
+    // 10 e 20: basta un testo (provvisorio o di riserva) con «1 0» o «2 0» staccati nello stesso punto della frase
+    const loose = alts.slice(1).concat(more || [], Object.keys(hold)).map((t) => toText(tokens(t)) + ' ');
     let tk = tokens(alts[0]), cut = false;
     for (let i = 0; i < tk.length; i++) {
       const v = tk[i].v, sp = tk[i].t === 'n' && !tk[i].word && MERGED[v];
       if (!sp) continue;
       const pre = ms[sigOf(tk.slice(0, i).concat({ t: 'n', v: sp[0] }))];
-      // per 10 e 20 basta anche aver visto «1 0» staccato
-      const zero = sp[1] === 0 && apart[toText(tk.slice(0, i).concat({ t: 'n', v: sp[0] }, { t: 'n', v: 0 }))];
+      // 10 e 20 (0.8.0): chi dice «dieci» o «venti» non passa mai da «1» o «2», quindi basta averli visti, anche per un attimo
+      const two = toText(tk.slice(0, i).concat({ t: 'n', v: sp[0] }, { t: 'n', v: 0 })) + ' ';
+      const zero = sp[1] === 0 && (pre !== undefined || loose.some((t) => t.indexOf(two) === 0));
       if (!(pre >= (HOLD_MS[v] || DIGIT_MS)) && !zero && !(v !== 25 && spelled(sp[0], sp[1]))) continue;
       tk = tk.slice(0, i).concat({ t: 'n', v: sp[0] }, { t: 'n', v: sp[1] }, tk.slice(i + 1));
       cut = true; i++;
@@ -273,7 +276,24 @@
     b.kind = e >= 0 || b.darts.length === ctx.need ? 'ok' : 'partial';
     return b;
   }
+  // «200» quando prima si è visto «20» e mai «2»: forse era davvero «venti, zero». «venti» a parole = sicuro (torna la frase divisa);
+  // «20» in cifre = dubbio (torna le due letture e si chiede). null = nessun dubbio, valgono le cifre singole
+  function glued(alts, ctx, more) {
+    const tk = alts.length ? tokens(alts[0]) : [], i = tk.findIndex((x) => x.t === 'g' && /^[12]0\d$/.test(x.raw));
+    if (i < 0 || !more) return null;
+    const seen = more.concat(Object.keys(more.hold || {})).map(tokens), head = tk.slice(0, i), x = tk[i].raw;
+    const at = (v) => { const k = sigOf(head.concat({ t: 'n', v: v })); return seen.filter((t) => sigOf(t) === k); };
+    const pair = at(+x.slice(0, 2));
+    if (!pair.length || at(+x[0]).length) return null;
+    const whole = [toText(head.concat({ t: 'n', v: +x.slice(0, 2) }, { t: 'n', v: +x[2] }, tk.slice(i + 1)))];
+    if (pair.some((t) => t[t.length - 1].word)) return { alts: whole };
+    const a = choose1(alts, ctx), b = choose1(whole, ctx);
+    return a.darts && b.darts && key(a.darts) !== key(b.darts) ? { options: [a.darts, b.darts] } : null;
+  }
   function choose0(alts, ctx, more) {
+    const gl = glued(alts, ctx, more);
+    if (gl && gl.options) return { kind: 'ambiguous', options: gl.options };
+    if (gl) alts = gl.alts;
     const sp = resplit(alts, more);
     let r = choose1(sp, ctx);
     if (sp !== alts) { if (r.kind === 'none') r = choose1(alts, ctx); else alts = sp; }   // diviso non ci sta (troppi tiri): vale il numero intero

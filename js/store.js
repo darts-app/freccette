@@ -33,7 +33,20 @@
     data.trainings.sort((a, b) => a.created - b.created);
     return { players: np, matches: nm, trainings: nt };
   }
-  // ultima partita non finita
-  function current(data) { for (let i = data.matches.length - 1; i >= 0; i--) if (!data.matches[i].done) return data.matches[i]; return null; }
-  D.store = { KEY, fresh, load, save, uid, exportJSON, importJSON, current };
+  // partita da riprendere: non finita e non chiusa
+  const isOpen = (m) => !m.done && !m.closed;
+  function current(data) { for (let i = data.matches.length - 1; i >= 0; i--) if (isOpen(data.matches[i])) return data.matches[i]; return null; }
+  // una partita alla volta (0.8.0): quando ne inizia una, quelle lasciate a metà si chiudono (restano nello storico, i tiri contano nelle medie)
+  function closeOpen(data) { let n = 0; data.matches.forEach((m) => { if (isOpen(m)) { m.closed = true; n++; } }); return n; }
+  // all'avvio e dopo un ripristino: segna finite quelle che dai tiri risultano finite e chiude quelle superate da una più nuova
+  function tidy(data) {
+    let n = 0;
+    data.matches.forEach((m, i) => {
+      if (!isOpen(m)) return;
+      try { const st = D.game.replay(m.cfg, m.turns); if (st.done) { m.done = true; m.winner = st.winner; n++; return; } } catch (e) { /* partita illeggibile: si chiude o resta com'è */ }
+      if (i < data.matches.length - 1) { m.closed = true; n++; }
+    });
+    return n;
+  }
+  D.store = { KEY, fresh, load, save, uid, exportJSON, importJSON, current, isOpen, closeOpen, tidy };
 })(globalThis.D = globalThis.D || {});

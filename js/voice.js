@@ -2,7 +2,7 @@
 (function (D) {
   'use strict';
   const SR = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-  let rec = null, want = false, mode = 'tap', h = {}, denied = false, startedAt = 0;
+  let rec = null, want = false, mode = 'tap', h = {}, denied = false, startedAt = 0, cue = false;
   // Risposta veloce: Safari manda il testo anche mentre parli (risultati «provvisori»). Dalla 0.7.1 ogni testo nuovo si
   // segna subito: h.fast(alts, key, provvisori) rilegge la frase da capo e sostituisce i suoi tiri, quindi si corregge da sola.
   // Il microfono di «Un tocco» invece si ferma solo se il turno è pieno e il testo resta uguale per FAST_MS.
@@ -30,6 +30,8 @@
         if (h.onResult && h.onResult(alts, key, more) === 'full' && mode === 'tap') { stop(); return; }
       }
     };
+    // suono di avvio: solo quando il microfono è davvero acceso, e non quando l'ascolto riparte da solo
+    r.onstart = () => { if (rec === r && cue) { cue = false; chime('mic'); } };
     r.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { want = false; denied = true; }
       if (h.onError) h.onError(e.error);
@@ -84,6 +86,7 @@
     if (!SR) { emit('unsupported'); return false; }
     want = true; denied = false;
     if (rec) return true;
+    cue = !!opts.cue;
     try { rec = make(); rec.start(); startedAt = Date.now(); idle(); emit('listening'); return true; } catch (e) { rec = null; emit('paused'); return false; }
   }
   function stop() {
@@ -99,20 +102,14 @@
     const C = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!C) return;
     if (!ac) { try { ac = new C(); } catch (e) { ac = null; return; } }
-    if (ac.state === 'suspended') ac.resume();
+    if (ac.state !== 'running') ac.resume();
   }
   function beep(ok) {
     if (!ac) return;
-    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-    o.type = ok ? 'sine' : 'square';
-    o.frequency.value = ok ? 1320 : 300;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(ok ? 0.3 : 0.15, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + (ok ? 0.12 : 0.28));
-    o.connect(g); g.connect(ac.destination);
-    o.start(t); o.stop(t + 0.3);
+    if (ok) { tone(784, ac.currentTime, 0.16, 'sine', 0.24); return; }   // tiro segnato: nota morbida (0.8.0; prima 1320 Hz, acuta)
+    tone(300, ac.currentTime, 0.28, 'square', 0.15);
   }
-  // bip speciali (solo suoni, niente voce): '180' tre note in salita, 'win' chiusura, 'bust' due note in discesa
+  // bip speciali (solo suoni, niente voce): 'mic' microfono acceso (due note morbide in salita), '180' tre note in salita, 'win' chiusura, 'bust' due note in discesa
   function tone(f, t, dur, type, vol) {
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.value = f;
@@ -125,7 +122,8 @@
   function chime(kind) {
     if (!ac || !kind) return;
     const t = ac.currentTime + 0.05;
-    if (kind === '180') [880, 1175, 1568].forEach((f, i) => tone(f, t + i * 0.11, 0.14, 'sine', 0.3));
+    if (kind === 'mic') [523.25, 783.99].forEach((f, i) => { tone(f, t + i * 0.12, 0.38, 'sine', 0.2); tone(f * 2, t + i * 0.12, 0.2, 'sine', 0.04); });
+    else if (kind === '180') [880, 1175, 1568].forEach((f, i) => tone(f, t + i * 0.11, 0.14, 'sine', 0.3));
     else if (kind === 'win') [988, 1319, 1976].forEach((f, i) => tone(f, t + i * 0.13, i === 2 ? 0.45 : 0.15, 'sine', 0.3));
     else if (kind === 'bust') [330, 220].forEach((f, i) => tone(f, t + i * 0.17, 0.22, 'square', 0.12));
   }

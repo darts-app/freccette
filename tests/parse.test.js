@@ -193,7 +193,7 @@
   // Safari scrive prima «1 0» staccato e poi unisce in «10»: se lo staccato è rimasto fermo, sono due tiri
   T.eq(H(['10'], { '1 0': 300, '10': 100 }), 'partial:1 0', 'provvisorio «1 0» fermo poi «10» = 1 e 0');
   T.eq(H(['20 20'], { '20 2 0': 300, '20 20': 50 }), 'ok:20 2 0', 'provvisorio «20 2 0» fermo poi «20 20» = 20 2 0');
-  T.eq(H(['20 20'], { '20 2 0': 80, '20 20': 50 }), 'partial:20 20', 'staccato solo 80 ms = 20 20');
+  T.eq(H(['20 20'], { '20 2 0': 80, '20 20': 50 }), 'ok:20 2 0', '«2 0» staccato, anche solo 80 ms = 2 e 0 (0.8.0)');
   T.eq(H(['13'], { '1 3': 400, '13': 50 }, ctx(2)), 'partial:13', '«1 3» staccato non divide il 13 (solo 10 e 20)');
   // 0.7.1: se dividere darebbe troppi tiri («20 1 1 8»), vale il numero intero
   T.eq(H(['triplo 20 1 18'], { 'triplo 20 1': 200, 'triplo 20 1 1': 250 }), 'ok:T20 1 18', '«1» poi «18» al terzo tiro = 18');
@@ -236,4 +236,24 @@
   T.eq(P(['20', 'Triplo 20'], ctx(3, 40)), 'ok:T20', 'triplo recuperato che fa sballare');
   T.eq(P('111', ctx(2)), 'ambiguous:1 11|11 1', 'mancano 2 tiri: «111» chiede');
   T.eq(P(['111', '1 1 1']), 'ok:1 1 1', '«111 | 1 1 1»');
+  T.group('numeri singoli mai uniti (0.8.0)');
+  T.eq(P('Triplo 200'), 'ok:T2 0 0', '«triplo 2, 0, 0» scritto «Triplo 200»');
+  T.eq(H(['Triplo 200'], { 'Triplo 2': 300, 'Triplo 20': 200 }), 'ok:T2 0 0', '«2» visto da solo, poi «20», poi «200»');
+  T.eq(H(['Triplo 200'], { 'Triplo due': 300 }), 'ok:T2 0 0', '«due» a parole');
+  T.eq(H(['Triplo 20 0'], { 'Triplo 2': 30 }), 'ok:T2 0 0', '«2» visto per un attimo: chi dice venti non passa da due');
+  T.eq(P(['Triplo 20 0', 'Triplo 2 0 0']), 'ok:T2 0 0', 'riserva con le cifre staccate');
+  [['200', '2 0 0'], ['100', '1 0 0'], ['110', '1 1 0'], ['120', '1 2 0'], ['105', '1 0 5'], ['205', '2 0 5'], ['210', '2 1 0'], ['130', '1 3 0'], ['250', '2 5 0']]
+    .forEach((c) => T.eq(P(c[0]), 'ok:' + c[1], '«' + c[0] + '» = ' + c[1]));
+  T.eq(P(['10', '1 0']), 'partial:1 0', 'riserva «1 0» = 1 e 0');
+  T.eq(P(['20 10', '20 1 0']), 'ok:20 1 0', 'riserva «20 1 0»');
+  T.eq(P(['10 10', '10 1 0']), 'ok:10 1 0', 'si divide solo il secondo 10');
+  T.eq(H(['10'], { '1': 20 }), 'partial:1 0', '«1» per un attimo poi «10» = 1 e 0');
+  T.eq(P('10'), 'partial:10', '«dieci» resta 10');
+  T.eq(P('Triplo 20'), 'partial:T20', '«triplo venti» resta T20');
+  T.eq(P('Triplo 20 0'), 'partial:T20 0', '«triplo venti, zero» resta T20 e 0');
+  T.eq(P('200', ctx(2)), 'ok:20 0', 'mancano 2 tiri: «200» = 20 e 0');
+  T.eq(H(['200'], { '20': 400 }), 'ambiguous', '«20» visto e «2» mai: dubbio, si chiede');
+  T.eq(H(['Triplo 200'], { 'Triplo venti': 400 }), 'partial:T20 0', '«venti» a parole = 20 e 0');
+  const Dn = (() => { const m = ['20']; m.hold = { '20': 400 }; return D.parse.choose(['200'], ctx(3), m); })();
+  T.eq(Dn.options.map(S), ['2 0 0', '20 0'], 'le due scelte proposte');
 })();

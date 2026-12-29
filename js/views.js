@@ -193,6 +193,40 @@
     const line = pts.map((t, i) => x(i).toFixed(1) + ',' + y(t.avg).toFixed(1)).join(' ');
     return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Media nelle ultime partite"><polyline points="${line}"/>${pts.map((t, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(t.avg).toFixed(1)}" r="3"/>`).join('')}<text x="${W - P}" y="12" text-anchor="end">${num(hi)}</text><text x="${W - P}" y="${H - 2}" text-anchor="end">${num(lo)}</text></svg>`;
   }
+  // record degli allenamenti di un giocatore ('' = nessuno finito)
+  function records(p) {
+    const tr = D.train.DRILLS.map((x) => ({ x: x, n: A.data.trainings.filter((t) => t.drill === x.id && t.player === p.id && t.done).length, b: D.train.best(A.data.trainings, x.id, p.id) })).filter((r) => r.n);
+    return tr.length ? '<div class="list">' + tr.map((r) => `<div class="dr"><span class="ic">${D.icon(r.x.icon)}</span><span class="t"><b>${r.x.name}</b><span>${r.n} ${r.n === 1 ? 'volta' : 'volte'}</span></span><span class="rec"><b class="num">${D.train.fmt(r.x.id, r.b)}</b><span>${r.x.unit}</span></span></div>`).join('') + '</div>' : '';
+  }
+
+  /* ---------- Statistiche: classifica di tutti e, sotto, i numeri del giocatore toccato (bozza A) ---------- */
+  D.views.statistiche = function () {
+    let h = top('Statistiche');
+    const rows = A.data.players.map((p) => ({ p: p, s: D.stats.forPlayer(A.data.matches, p.id) })).sort((a, b) => b.s.avg - a.s.avg);
+    if (!rows.length) return h + '<p class="muted">Le statistiche compaiono dopo la prima partita.</p>';
+    const sel = rows.find((r) => r.p.id === A.statP) || rows[0], s = sel.s;
+    const group = (label, inner) => `<section class="group"><div class="ghead"><span class="t-label">${label}</span></div>${inner}</section>`;
+    // colonne: [titolo, valore da confrontare (null = niente), testo]
+    const cols = [['Media', (x) => (x.darts ? x.avg : null), (x) => num(x.avg)], ['Vinte', (x) => (x.matches ? x.wins / x.matches : null), (x) => x.wins + '/' + x.matches],
+      ['Doppi', (x) => (x.dblTry ? x.dblHit / x.dblTry : null), (x) => x.dblPct + '%'], ['180', (x) => (x.darts ? x.t180 : null), (x) => x.t180]];
+    const tops = cols.map((c) => Math.max.apply(null, rows.map((r) => c[1](r.s)).filter((v) => v !== null)));
+    h += group('Tutti i giocatori', `<div class="list"><table class="rank"><tr><th></th>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>` + rows.map((r) => `<tr class="${r === sel ? 'on' : ''}" data-act="statp" data-id="${r.p.id}" role="button"><td><span class="who">${A.avatar(r.p, 'xs')}<span>${esc(r.p.name)}</span></span></td>` +
+      cols.map((c, i) => { const v = c[1](r.s); return `<td class="num ${v !== null && v > 0 && v === tops[i] ? 'hi' : ''}">${v === null ? '–' : c[2](r.s)}</td>`; }).join('') + '</tr>').join('') + '</table></div>');
+    const tile = (v, l) => `<div class="tile"><b class="num">${v}</b><span>${l}</span></div>`;
+    const list = (rs) => '<div class="list"><table class="cmp one">' + rs.map((r) => `<tr><th>${r[0]}</th><td class="num">${r[1] || '–'}</td></tr>`).join('') + '</table></div>';
+    const rec = records(sel.p);
+    if (!s.darts) h += group('I numeri di ' + esc(sel.p.name), '<p class="muted">Ancora nessuna partita.</p>');
+    else {
+      h += group('I numeri di ' + esc(sel.p.name), `<div class="tiles">${tile(num(s.avg), 'media')}${tile(s.wins + '/' + s.matches, 'partite vinte')}${tile(s.dblTry ? s.dblPct + '%' : '–', 'sui doppi')}</div>`);
+      h += group('Media per partita', chart(s.trend));
+      h += group('Media e chiusure', list([['Prime 9 freccette', s.f9d ? num(s.f9) : ''], ['Doppi centrati', s.dblTry ? s.dblHit + ' su ' + s.dblTry : ''], ['Chiusura più alta', s.hiOut], ['Leg vinte', s.legsWon], ['Leg più corta', s.bestLeg ? s.bestLeg + ' frecce' : '']]));
+      h += group('Punteggi dei turni', list([['Turno migliore', s.top], ['180', s.t180], ['140–179', s.t140], ['100–139', s.t100], ['60–99', s.t60], ['Sballi', s.busts], ['Freccette tirate', s.darts]]));
+    }
+    if (rec) h += group('Record in allenamento', rec);
+    return h;
+  };
+  acts.statp = (el) => { A.statP = el.dataset.id; A.render(); };
+
   D.views.giocatore = function () {
     const p = A.data.players.find((x) => x.id === A.sel);
     if (!p) { A.view = 'home'; return D.views.giocatori(); }
@@ -203,10 +237,7 @@
       box(s.t180, '180') + box(s.t140, '140+') + box(s.t100, '100+') + box(s.hiOut || '–', 'chiusura più alta') + box(s.bestLeg || '–', 'leg più corta') +
       box(s.wins + '/' + s.matches, 'partite vinte') + '</div>';
     h += '<h2>Media per partita</h2>' + chart(s.trend);
-    // record degli allenamenti
-    const tr = D.train.DRILLS.map((x) => ({ x: x, n: A.data.trainings.filter((t) => t.drill === x.id && t.player === p.id && t.done).length, b: D.train.best(A.data.trainings, x.id, p.id) })).filter((r) => r.n);
-    h += '<h2>Allenamenti</h2>' + (tr.length ? '<div class="list">' + tr.map((r) => `<div class="dr"><span class="ic">${D.icon(r.x.icon)}</span><span class="t"><b>${r.x.name}</b><span>${r.n} ${r.n === 1 ? 'volta' : 'volte'}</span></span><span class="rec"><b class="num">${D.train.fmt(r.x.id, r.b)}</b><span>${r.x.unit}</span></span></div>`).join('') + '</div>'
-      : '<p class="muted">Ancora nessun allenamento finito.</p>');
+    h += '<h2>Allenamenti</h2>' + (records(p) || '<p class="muted">Ancora nessun allenamento finito.</p>');
     h += '<div class="row2"><button class="btn ghost" data-act="ren">Rinomina</button><button class="btn ghost danger" data-act="delp">Elimina</button></div>';
     return h;
   };
@@ -227,7 +258,7 @@
     h += '<button class="btn ghost" data-act="vlog">Copia registro voce</button>';
     const ms = A.data.matches.slice().reverse();
     if (!ms.length) h += '<p class="muted">Le partite giocate compaiono qui.</p>';
-    h += ms.map((m) => `<button class="card mrow" data-act="det" data-id="${m.id}"><span class="when">${fmt(m.created)}${m.done ? '' : ' · <em>in corso</em>'}</span><b>${score(m)}</b><span>${title(m)}</span></button>`).join('');
+    h += ms.map((m) => `<button class="card mrow" data-act="det" data-id="${m.id}"><span class="when">${fmt(m.created)}${m.done ? '' : m.closed ? ' · interrotta' : ' · <em>in corso</em>'}</span><b>${score(m)}</b><span>${title(m)}</span></button>`).join('');
     return h;
   };
   // registro delle ultime frasi dette (come le ha sentite Safari, con i tempi): da incollare a Claude per migliorare la voce
@@ -283,7 +314,7 @@
       const order = []; for (let i = 0; i < P; i++) order.push((leg.starter + i) % P);
       const w = leg.winner >= 0 ? m.cfg.players[leg.winner] : null;
       const wd = w ? leg.turns.filter((t) => t.p === leg.winner).reduce((a, t) => a + t.darts.length, 0) : 0;
-      h += `<details class="turns"><summary><span>${m.cfg.sets ? 'Set ' + (leg.set + 1) + ' · ' : ''}Leg ${leg.leg + 1}</span><em>${w ? `${esc(w.name)} in ${wd} freccette` : 'in corso'}</em><i>›</i></summary>`;
+      h += `<details class="turns"><summary><span>${m.cfg.sets ? 'Set ' + (leg.set + 1) + ' · ' : ''}Leg ${leg.leg + 1}</span><em>${w ? `${esc(w.name)} in ${wd} freccette` : m.closed ? 'interrotta' : 'in corso'}</em><i>›</i></summary>`;
       h += `<table class="legt"><tr>${order.map((i) => `<th>${esc(m.cfg.players[i].name)}</th>`).join('')}</tr>`;
       for (let r = 0; r * P < leg.turns.length; r++) {
         h += '<tr>' + order.map((_, j) => {
@@ -296,7 +327,7 @@
       h += '</table></details>';
     });
     if (m.turns.length) h += '</div></section>';
-    h += `<div class="row2">${m.done ? '' : `<button class="btn" data-act="resume" data-id="${m.id}">Riprendi</button>`}<button class="btn ghost danger" data-act="delm">Elimina</button></div>`;
+    h += `<div class="row2">${!D.store.isOpen(m) ? '' : `<button class="btn" data-act="resume" data-id="${m.id}">Riprendi</button>`}<button class="btn ghost danger" data-act="delm">Elimina</button></div>`;
     return h;
   };
   acts.delm = () => A.confirm('Eliminare questa partita? Sparisce anche dalle statistiche.', 'Elimina', () => {

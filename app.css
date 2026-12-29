@@ -299,6 +299,17 @@ table { width: 100%; border-collapse: collapse; }
 i.w { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 .cap { font-size: 12px; color: var(--faint); } .cap i.w { margin: 0 5px 0 0; }
 
+/* Statistiche: classifica (riga toccata in verde) e numeri di un giocatore */
+.rank { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rank th { padding: 10px 2px 4px; font-size: 11px; font-weight: 600; color: var(--faint); text-align: center; }
+.rank th:first-child { width: 38%; } .rank th:last-child { width: 12%; }
+.rank td { height: 46px; padding: 0 2px; border-top: 1px solid var(--line); text-align: center; font-weight: 600; color: var(--muted); }
+.rank td:first-child { padding-left: 12px; color: var(--text); }
+.rank tr { cursor: pointer; } .rank tr.on td { background: var(--soft); } .rank td.hi { color: var(--text); font-weight: 800; }
+.rank .who { display: flex; align-items: center; gap: 8px; min-width: 0; } .rank .who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp.one { width: 100%; border-collapse: collapse; } .cmp.one th:first-child { width: 60%; } .cmp.one td { padding-right: 14px; text-align: right; color: var(--text); font-weight: 700; }
+.cmp.one tr:first-child > * { border-top: 0; }
+
 /* Giocatori e storico */
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat { display: flex; flex-direction: column; align-items: center; padding: 12px 4px; border-radius: 14px; background: var(--surface); }
