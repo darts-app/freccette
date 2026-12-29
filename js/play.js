@@ -57,7 +57,7 @@
   }
   function addDarts(ds) {
     if (busy || st.done) return;
-    unbind();
+    unbind(); D.voice.fresh();
     setPending(pending.concat(ds));
   }
   function setPending(ds) {
@@ -76,7 +76,7 @@
     const p = m.cfg.players[st.cur], legs = st.legs.length;
     m.turns.push({ darts: pending });
     pending = []; mult = 1; msg = '';
-    if (A.data.settings.listen === 'tap') D.voice.stop();     // un tocco = un turno: chi viene dopo ritocca il microfono
+    if (A.data.settings.listen === 'tap') D.voice.stop(); else D.voice.fresh();     // un tocco = un turno: chi viene dopo ritocca il microfono
     refresh();
     const last = st.legs[st.legs.length - 1].turns.slice(-1)[0] || st.legs[legs - 1].turns.slice(-1)[0];
     m.done = st.done; m.winner = st.winner;
@@ -131,7 +131,10 @@
       if (mine) { const fb = fixBack; if (final) unbind(); else uN = 0; setPending(fb || pend); if (fb) { clearTimeout(confirmT); confirmT = 0; fixing = true; fixBack = null; uKey = ''; gone[key] = 1; A.render(); } } else if (final) A.render();
       return false;
     }
-    if (!final && r.kind !== 'ok' && r.kind !== 'partial') return false;
+    if (!final && r.kind !== 'ok' && r.kind !== 'partial') {
+      if (!mine && !confirmT) { msg = 'Sento: «' + (alts[0] || '') + '»…'; A.render(); }   // si vede che ascolta anche prima di capire
+      return false;
+    }
     if (confirmT && !mine) return false;                   // turno già pieno: si aspetta la conferma
     if (r.kind === 'ok' || r.kind === 'partial') {
       const nd = pend.concat(r.darts), same = mine && nd.map(B.label).join() === pending.map(B.label).join();
@@ -156,8 +159,15 @@
   acts.pick = (el) => { const o = opts[+el.dataset.i]; A.closeSheet(); addDarts(o); };
   acts.mic = () => {
     if (busy) return;
-    if (vstate === 'listening') { if (A.data.settings.listen === 'tap') D.voice.stop(); return; }
+    if (vstate === 'listening') { if (A.data.settings.listen === 'tap') D.voice.stop(); else acts.vreset(); return; }
     startVoice(true);
+  };
+  // «Sblocca»: butta la frase in corso e riparte; i tiri già segnati restano
+  acts.vreset = () => {
+    if (busy) return;
+    unbind(); msg = '';
+    if (!D.voice.renew(true)) startVoice(true);
+    A.toast('Ascolto riavviato'); A.render();
   };
   // voce in partita: «Un tocco» ↔ «Sempre in ascolto»
   acts.vmode = () => {
@@ -180,14 +190,14 @@
   acts.slot = (el) => {
     const i = +el.dataset.i;
     if (busy || i >= pending.length) return;
-    unbind(); clearTimeout(confirmT); confirmT = 0; fixing = false; pending = pending.slice(0, i); A.render();
+    unbind(); D.voice.fresh(); clearTimeout(confirmT); confirmT = 0; fixing = false; pending = pending.slice(0, i); A.render();
   };
   // «Correggi turno»: con tiri in corso li cancella; se no riapre l'ultimo turno di una persona (anche dopo i bot)
   // anche mentre tira il bot: il bot si ferma, i suoi tiri si buttano e dopo la conferma ritira
   acts.fix = () => {
     if (busy) { if (!canReopen()) return; clearT(); busy = false; pending = []; }
     if (!pending.length && !canReopen()) return;
-    unbind(); clearTimeout(confirmT); confirmT = 0; mult = 1; msg = '';
+    unbind(); D.voice.fresh(); clearTimeout(confirmT); confirmT = 0; mult = 1; msg = '';
     if (pending.length && !fixing) { pending = []; A.render(); return; }
     fixing = false; pending = [];
     let back = null;
@@ -204,7 +214,7 @@
   // ⌫ Indietro: ogni tocco cancella un tiro; a turno vuoto riapre l'ultimo turno di una persona senza il suo ultimo tiro
   acts.back = () => {
     if (busy || (!pending.length && !canReopen())) return;
-    unbind(); clearTimeout(confirmT); confirmT = 0; mult = 1; msg = '';
+    unbind(); D.voice.fresh(); clearTimeout(confirmT); confirmT = 0; mult = 1; msg = '';
     if (pending.length) { pending = pending.slice(0, -1); fixing = false; A.render(); return; }
     fixing = false;
     let back = null;
@@ -223,6 +233,15 @@
     // turno riaperto e non cambiato: torna com'era; turno pieno in attesa di conferma (anche quello che vince): si registra
     if ((fixing || confirmT) && pending.length) { m.turns.push({ darts: pending }); refresh(); m.done = st.done; m.winner = st.winner; A.persist(); }
     clearT(); busy = false; pending = []; fixing = false; D.voice.stop(); sleepOk(); A.tab = 'gioca'; A.go('home');
+  };
+  // cestino in partita e in Gioca: si elimina solo dopo la conferma
+  acts.dropm = (el) => {
+    const id = el.dataset.id;
+    A.confirm('Sei sicuro di voler eliminare questa partita? I tiri fatti finora si cancellano e non si recuperano.', 'Elimina', () => {
+      if (m && m.id === id) { clearT(); busy = false; pending = []; fixing = false; unbind(); D.voice.stop(); sleepOk(); }
+      A.data.matches = A.data.matches.filter((x) => x.id !== id);
+      A.persist(); A.tab = 'gioca'; A.go('home'); A.toast('Partita eliminata');
+    }, true);
   };
   acts.again = () => {
     const c = m.cfg;
@@ -301,11 +320,11 @@
     const fixBtn = fixing ? `<button class="btn1" data-act="fixok">${D.icon('check')}Conferma</button>`
       : busy ? `<button class="btn2" data-act="fix" ${canFix ? '' : 'disabled'}>${D.icon('undo')}Correggi turno</button>`
       : `<button class="btn2" data-act="back" ${canFix ? '' : 'disabled'}>${D.icon('bksp')}Indietro</button>`;
-    return `<header class="ptop"><button class="x" data-act="exit">‹ Esci</button><div class="mid"><b>${where}</b><span>${A.rules(c, true)}</span></div>
+    return `<header class="ptop"><div class="xl"><button class="x" data-act="exit">‹ Esci</button><button class="bin" data-act="dropm" data-id="${m.id}" aria-label="Elimina la partita">${D.icon('bin')}</button></div><div class="mid"><b>${where}</b><span>${A.rules(c, true)}</span></div>
         <button class="vbtn" data-act="vmode" aria-label="Cambia modo della voce">${D.icon('mic')}${always ? 'Sempre' : 'Un tocco'}</button></header>
       <div class="prs n${P} ${padOpen ? 'kp' : ''}">${rows}</div>
       ${tbar}<p class="status">${status || '&nbsp;'}</p>
-      <div class="micwrap ${P >= 3 ? 'sm' : ''}">${voiceOk ? `<button class="mic ${vstate}" data-act="mic" aria-label="Parla">${D.icon('mic')}</button>` : ''}<p class="hint">${state}</p></div>
+      <div class="micwrap ${P >= 3 ? 'sm' : ''}">${voiceOk ? `<div class="microw"><button class="mic ${vstate}" data-act="mic" aria-label="Parla">${D.icon('mic')}</button>${vstate === 'listening' ? `<button class="vreset" data-act="vreset"><i>${D.icon('replay')}</i>Sblocca</button>` : ''}</div>` : ''}<p class="hint">${state}</p></div>
       <div class="pfoot">${human ? `<button class="btn2" data-act="pad">${D.icon('kbd')}Tastiera</button>` : '<span></span>'}${fixBtn}</div>
       <div class="kpad ${padOpen ? 'open' : ''}"><div class="khead"><span class="kwho"><b>${esc(who().name)}</b><span class="num ${bust ? 'bust' : ''}">${bust ? 'Sballo' : now}</span><em class="${!openNow ? 'need' : ''}">${hint}</em></span><div class="kslots">${slots}</div></div>${keys}<button class="key bk ${voiceOk ? '' : 'wide'}" data-act="back" aria-label="Cancella l'ultimo tiro">${D.icon('bksp')}</button>${voiceOk ? '<button class="key close" data-act="pad">Chiudi</button>' : ''}</div>`;
   };

@@ -1,7 +1,7 @@
 /* App freccette: dati, schermate, menu, finestrelle, backup, aggiornamenti. */
 (function (D) {
   'use strict';
-  const VERSION = '0.8.0';                                  // tenere uguale a VERSION in sw.js
+  const VERSION = '0.9.0';                                  // tenere uguale a VERSION in sw.js
   const $ = (id) => document.getElementById(id);
   const root = $('app'), body = document.body;
   const ls = (() => { try { return window.localStorage; } catch (e) { return { getItem() { return null; }, setItem() {} }; } })();
@@ -73,6 +73,8 @@
     two: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="6.5"/>',
     three: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>',
     heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    bin: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 11v5M13.8 11v5"/>',
+    sort: '<path d="M4 7h16M7 12h10M10 17h4"/>',
     flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
     bolt: '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>',
   };

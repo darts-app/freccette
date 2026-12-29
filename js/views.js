@@ -54,7 +54,7 @@
     // in evidenza: la partita in corso, se no la rivincita dell'ultima finita
     const last = d.matches.slice().reverse().find((x) => x.done);
     const hero = (m, label, extra, act, icon, btn) => `<div class="hero"><div class="head"><div class="stack">${m.cfg.players.slice(0, 3).map((p) => A.avatar(p, 'l')).join('')}</div>
-      <div class="t"><span class="t-label">${label}</span><span class="t-body">${names(m.cfg.players)}</span><span class="t-meta">${extra}</span></div></div>
+      <div class="t"><span class="t-label">${label}</span><span class="t-body">${names(m.cfg.players)}</span><span class="t-meta">${extra}</span></div>${act === 'resume' ? `<button class="bin" data-act="dropm" data-id="${m.id}" aria-label="Elimina la partita">${D.icon('bin')}</button>` : ''}</div>
       <button class="btn" data-act="${act}" data-id="${m.id}">${D.icon(icon)}${btn}</button></div>`;
     if (cur) h += hero(cur, 'Partita in corso', score(cur), 'resume', 'play', 'Riprendi');
     else if (last) h += hero(last, 'Ultima partita · ' + ago(last.created), title(last), 'rematch', 'replay', 'Rivincita');
@@ -199,33 +199,52 @@
     return tr.length ? '<div class="list">' + tr.map((r) => `<div class="dr"><span class="ic">${D.icon(r.x.icon)}</span><span class="t"><b>${r.x.name}</b><span>${r.n} ${r.n === 1 ? 'volta' : 'volte'}</span></span><span class="rec"><b class="num">${D.train.fmt(r.x.id, r.b)}</b><span>${r.x.unit}</span></span></div>`).join('') + '</div>' : '';
   }
 
+  // voci della classifica: k, titolo colonna, nome intero, valore (null = niente da confrontare), testo, low = vince il più basso
+  const some = (k) => (x) => x[k] || null, played = (k) => (x) => (x.darts ? x[k] : null);
+  const RANK = [
+    { k: 'avg', col: 'Media', name: 'Media (average)', v: played('avg'), t: (x) => num(x.avg) },
+    { k: 'f9', col: 'Prime 9', name: 'Media prime 9 freccette', v: (x) => (x.f9d ? x.f9 : null), t: (x) => num(x.f9) },
+    { k: 'dbl', col: 'Doppi', name: 'Percentuale sui doppi', v: (x) => (x.dblTry ? x.dblHit / x.dblTry : null), t: (x) => x.dblPct + '%' },
+    { k: 'out', col: 'Chius.', name: 'Chiusura più alta', v: some('hiOut'), t: (x) => x.hiOut },
+    { k: 't180', col: '180', name: 'Numero di 180', v: played('t180'), t: (x) => x.t180 },
+    { k: 't140', col: '140+', name: 'Turni da 140 a 179', v: played('t140'), t: (x) => x.t140 },
+    { k: 't100', col: '100+', name: 'Turni da 100 a 139', v: played('t100'), t: (x) => x.t100 },
+    { k: 'leg', col: 'Leg', name: 'Leg più corta', v: some('bestLeg'), t: (x) => x.bestLeg, low: 1 },
+  ];
   /* ---------- Statistiche: classifica di tutti e, sotto, i numeri del giocatore toccato (bozza A) ---------- */
   D.views.statistiche = function () {
     let h = top('Statistiche');
-    const rows = A.data.players.map((p) => ({ p: p, s: D.stats.forPlayer(A.data.matches, p.id) })).sort((a, b) => b.s.avg - a.s.avg);
+    // si parte sempre dalla media; l'ordine scelto dura finché l'app resta aperta
+    const by = RANK.find((c) => c.k === A.statBy) || RANK[0], less = (x, y, c) => (c.low ? x - y : y - x);
+    const rows = A.data.players.map((p) => ({ p: p, s: D.stats.forPlayer(A.data.matches, p.id) })).sort((a, b) => {
+      const x = by.v(a.s), y = by.v(b.s);
+      return x === null || y === null ? (x === null) - (y === null) || b.s.avg - a.s.avg : less(x, y, by) || b.s.avg - a.s.avg;
+    });
     if (!rows.length) return h + '<p class="muted">Le statistiche compaiono dopo la prima partita.</p>';
     const sel = rows.find((r) => r.p.id === A.statP) || rows[0], s = sel.s;
-    const group = (label, inner) => `<section class="group"><div class="ghead"><span class="t-label">${label}</span></div>${inner}</section>`;
-    // colonne: [titolo, valore da confrontare (null = niente), testo]
-    const cols = [['Media', (x) => (x.darts ? x.avg : null), (x) => num(x.avg)], ['Vinte', (x) => (x.matches ? x.wins / x.matches : null), (x) => x.wins + '/' + x.matches],
-      ['Doppi', (x) => (x.dblTry ? x.dblHit / x.dblTry : null), (x) => x.dblPct + '%'], ['180', (x) => (x.darts ? x.t180 : null), (x) => x.t180]];
-    const tops = cols.map((c) => Math.max.apply(null, rows.map((r) => c[1](r.s)).filter((v) => v !== null)));
-    h += group('Tutti i giocatori', `<div class="list"><table class="rank"><tr><th></th>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>` + rows.map((r) => `<tr class="${r === sel ? 'on' : ''}" data-act="statp" data-id="${r.p.id}" role="button"><td><span class="who">${A.avatar(r.p, 'xs')}<span>${esc(r.p.name)}</span></span></td>` +
-      cols.map((c, i) => { const v = c[1](r.s); return `<td class="num ${v !== null && v > 0 && v === tops[i] ? 'hi' : ''}">${v === null ? '–' : c[2](r.s)}</td>`; }).join('') + '</tr>').join('') + '</table></div>');
+    const group = (label, inner, right) => `<section class="group"><div class="ghead"><span class="t-label">${label}</span>${right || ''}</div>${inner}</section>`;
+    const cols = RANK.slice(0, 5);
+    if (cols.indexOf(by) < 0) cols[4] = by;                  // la voce scelta si vede sempre
+    const tops = cols.map((c) => rows.map((r) => c.v(r.s)).filter((v) => v).sort((x, y) => less(x, y, c))[0]);
+    h += group('Tutti i giocatori', `<div class="list"><table class="rank"><tr><th></th>${cols.map((c) => `<th class="${c === by ? 'by' : ''}">${c.col}</th>`).join('')}</tr>` + rows.map((r) => `<tr class="${r === sel ? 'on' : ''}" data-act="statp" data-id="${r.p.id}" role="button"><td><span class="who">${A.avatar(r.p, 'xs')}<span>${esc(r.p.name)}</span></span></td>` +
+      cols.map((c, i) => { const v = c.v(r.s); return `<td class="num ${v && v === tops[i] ? 'hi' : ''}">${v === null ? '–' : c.t(r.s)}</td>`; }).join('') + '</tr>').join('') + '</table></div>',
+    `<button class="sortb" data-act="statsort" aria-label="Cambia ordine">${D.icon('sort')}${by.col === 'Chius.' ? 'Chiusura' : by.k === 'leg' ? 'Leg più corta' : by.col}</button>`);
     const tile = (v, l) => `<div class="tile"><b class="num">${v}</b><span>${l}</span></div>`;
     const list = (rs) => '<div class="list"><table class="cmp one">' + rs.map((r) => `<tr><th>${r[0]}</th><td class="num">${r[1] || '–'}</td></tr>`).join('') + '</table></div>';
     const rec = records(sel.p);
     if (!s.darts) h += group('I numeri di ' + esc(sel.p.name), '<p class="muted">Ancora nessuna partita.</p>');
     else {
-      h += group('I numeri di ' + esc(sel.p.name), `<div class="tiles">${tile(num(s.avg), 'media')}${tile(s.wins + '/' + s.matches, 'partite vinte')}${tile(s.dblTry ? s.dblPct + '%' : '–', 'sui doppi')}</div>`);
+      h += group('I numeri di ' + esc(sel.p.name), `<div class="tiles">${tile(num(s.avg), 'media')}${tile(s.dblTry ? s.dblPct + '%' : '–', 'sui doppi')}${tile(s.hiOut || '–', 'chiusura top')}</div>`);
       h += group('Media per partita', chart(s.trend));
-      h += group('Media e chiusure', list([['Prime 9 freccette', s.f9d ? num(s.f9) : ''], ['Doppi centrati', s.dblTry ? s.dblHit + ' su ' + s.dblTry : ''], ['Chiusura più alta', s.hiOut], ['Leg vinte', s.legsWon], ['Leg più corta', s.bestLeg ? s.bestLeg + ' frecce' : '']]));
+      h += group('Media e chiusure', list([['Prime 9 freccette', s.f9d ? num(s.f9) : ''], ['Doppi centrati', s.dblTry ? s.dblHit + ' su ' + s.dblTry : ''], ['Chiusura più alta', s.hiOut], ['Leg più corta', s.bestLeg ? s.bestLeg + ' frecce' : '']]));
       h += group('Punteggi dei turni', list([['Turno migliore', s.top], ['180', s.t180], ['140–179', s.t140], ['100–139', s.t100], ['60–99', s.t60], ['Sballi', s.busts], ['Freccette tirate', s.darts]]));
     }
     if (rec) h += group('Record in allenamento', rec);
     return h;
   };
   acts.statp = (el) => { A.statP = el.dataset.id; A.render(); };
+  acts.statsort = () => A.sheet('<b class="stitle">Ordina per</b><div class="opts">' + RANK.map((c) => `<button class="${c.k === (A.statBy || 'avg') ? 'on' : ''}" data-act="statby" data-k="${c.k}"><span>${c.name}</span>${c.k === (A.statBy || 'avg') ? D.icon('check') : ''}</button>`).join('') + '</div>');
+  acts.statby = (el) => { A.statBy = el.dataset.k; A.closeSheet(); A.render(); };
 
   D.views.giocatore = function () {
     const p = A.data.players.find((x) => x.id === A.sel);

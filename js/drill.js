@@ -52,7 +52,7 @@
   /* ---------- Tiri, voce, conferma ---------- */
   function addDarts(ds) {
     if (!s || s.done) return;
-    unbind();
+    unbind(); D.voice.fresh();
     setPending(pending.concat(ds), CONFIRM_MS);
   }
   function setPending(ds, wait) {
@@ -75,7 +75,7 @@
   function commit() {
     const r = pending.length ? dr().turn(st, pending) : null, ok0 = st.ok || 0;
     save();
-    if (A.data.settings.listen === 'tap') D.voice.stop();
+    if (A.data.settings.listen === 'tap') D.voice.stop(); else D.voice.fresh();
     // bip speciali: sballo, chiusura (121), 180 (tiro al 20), nuovo record a fine allenamento
     const prev = s.done ? TR.best(A.data.trainings.filter((t) => t !== s), s.drill, s.player) : null;
     const rec = s.done && (prev === null || (dr().better === 'low' ? s.result < prev : s.result > prev));
@@ -128,7 +128,7 @@
       if (same) A.render();
       return confirmT ? 'full' : true;
     }
-    if (!final) return false;
+    if (!final) { if (!mine) { msg = 'Sento: «' + (alts[0] || '') + '»…'; A.render(); } return false; }
     if (r.kind === 'ambiguous') {
       if (mine) { unbind(); setPending(pend, VOICE_MS); }
       D.voice.beep(true); opts = r.options;
@@ -141,9 +141,10 @@
   }
   acts.dpick = (el) => { const o = opts[+el.dataset.i]; A.closeSheet(); addDarts(o); };
   acts.dmic = () => {
-    if (vstate === 'listening') { if (A.data.settings.listen === 'tap') D.voice.stop(); return; }
+    if (vstate === 'listening') { if (A.data.settings.listen === 'tap') D.voice.stop(); else acts.dvreset(); return; }
     startVoice(true);
   };
+  acts.dvreset = () => { unbind(); msg = ''; if (!D.voice.renew(true)) startVoice(true); A.toast('Ascolto riavviato'); A.render(); };
   acts.dvmode = () => {
     const x = A.data.settings;
     x.listen = x.listen === 'always' ? 'tap' : 'always'; A.persist();
@@ -159,10 +160,10 @@
   };
   acts.dmult = (el) => { const v = +el.dataset.v; mult = mult === v ? 1 : v; A.render(); };
   acts.dpad = () => { A.data.settings.pad = !A.data.settings.pad; A.persist(); A.render(); };
-  acts.dslot = (el) => { const i = +el.dataset.i; if (i >= pending.length) return; unbind(); clearTimeout(confirmT); confirmT = 0; pending = pending.slice(0, i); A.render(); };
+  acts.dslot = (el) => { const i = +el.dataset.i; if (i >= pending.length) return; unbind(); D.voice.fresh(); clearTimeout(confirmT); confirmT = 0; pending = pending.slice(0, i); A.render(); };
   // ⌫: un tiro alla volta, anche dentro i turni già registrati
   acts.dback = () => {
-    unbind();
+    unbind(); D.voice.fresh();
     clearTimeout(confirmT); confirmT = 0; mult = 1; msg = '';
     if (pending.length) pending = pending.slice(0, -1);
     else if (s.turns.length) { const t = s.turns.pop(); refresh(); pending = t.darts.slice(0, -1); A.persist(); }
@@ -200,7 +201,7 @@
       <div class="tgt"><span class="lab">${v.label}</span><b class="big num">${v.big}</b>${v.sub ? `<span class="tsub">${v.sub}</span>` : ''}<div class="prog">${v.prog.map((c) => `<i class="${c}"></i>`).join('')}</div></div>
       <div class="kv">${v.kv.map((k) => `<div><b class="num">${k[0]}</b><span>${k[1]}</span></div>`).join('')}</div>
       ${tbar}<p class="status">${confirmT ? '✓' : esc(msg) || '&nbsp;'}</p>
-      <div class="micwrap">${voiceOk ? `<button class="mic ${vstate}" data-act="dmic" aria-label="Parla">${D.icon('mic')}</button>` : ''}<p class="hint">${state}</p></div>
+      <div class="micwrap">${voiceOk ? `<div class="microw"><button class="mic ${vstate}" data-act="dmic" aria-label="Parla">${D.icon('mic')}</button>${vstate === 'listening' ? `<button class="vreset" data-act="dvreset"><i>${D.icon('replay')}</i>Sblocca</button>` : ''}</div>` : ''}<p class="hint">${state}</p></div>
       <div class="pfoot"><button class="btn2" data-act="dpad">${D.icon('kbd')}Tastiera</button><button class="btn2" data-act="dback" ${can ? '' : 'disabled'}>${D.icon('bksp')}Indietro</button></div>
       <div class="kpad ${padOpen ? 'open' : ''}"><div class="khead"><span class="kwho"><b>${esc(s.name)}</b><span class="num">${v.big}</span><em>${v.sub ? esc(v.sub) : ''}</em></span><div class="kslots">${slots}</div></div>${keys}<button class="key bk ${voiceOk ? '' : 'wide'}" data-act="dback" aria-label="Cancella l'ultimo tiro">${D.icon('bksp')}</button>${voiceOk ? '<button class="key close" data-act="dpad">Chiudi</button>' : ''}</div>`;
   };
